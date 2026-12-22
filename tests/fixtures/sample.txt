@@ -1,0 +1,3 @@
+第一段：Attention 汇总上下文。
+
+第二段：FFN 加工每个 token。
