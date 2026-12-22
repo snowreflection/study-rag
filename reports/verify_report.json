@@ -1,0 +1,134 @@
+{
+  "generated_at": "2026-12-22T20:20:45+08:00",
+  "overall_status": "PASS",
+  "gates": [
+    {
+      "id": "G1",
+      "name": "350+ baseline + J1 persistence tests all green",
+      "status": "PASS",
+      "details": {
+        "returncode": 0,
+        "seconds": 21.9,
+        "stats": {
+          "total": 402,
+          "passed": 402,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time": 19.134,
+          "new_j1": 52,
+          "e2e": 0
+        },
+        "baseline_tests": 350,
+        "new_j1_tests": 52,
+        "pip_check_rc": 0
+      }
+    },
+    {
+      "id": "G2",
+      "name": "Playwright UI E2E + 4 1440x900 screenshots",
+      "status": "PASS",
+      "details": {
+        "returncode": 0,
+        "seconds": 15.7,
+        "stats": {
+          "total": 10,
+          "passed": 10,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "time": 13.843,
+          "new_j1": 0,
+          "e2e": 10
+        },
+        "screenshots": {
+          "01_qa_workspace.png": {
+            "exists": true,
+            "bytes": 191309,
+            "size": [
+              1440,
+              900
+            ]
+          },
+          "02_refusal_and_idempotency.png": {
+            "exists": true,
+            "bytes": 189416,
+            "size": [
+              1440,
+              900
+            ]
+          },
+          "03_eval_dashboard.png": {
+            "exists": true,
+            "bytes": 117018,
+            "size": [
+              1440,
+              900
+            ]
+          },
+          "04_audit_history.png": {
+            "exists": true,
+            "bytes": 83555,
+            "size": [
+              1440,
+              900
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "G3",
+      "name": "Real local Embedding + BM25 + Hybrid + DeepSeek Live report",
+      "status": "PASS",
+      "details": {
+        "eval_mode": "live",
+        "valid_samples": 40,
+        "has_retrieval": true,
+        "answer_accuracy": 90.0,
+        "refusal_accuracy": 100.0,
+        "failure_count": 5,
+        "md_exists": true
+      }
+    },
+    {
+      "id": "G4",
+      "name": "Security scan (no hardcoded keys / .env ignored)",
+      "status": "PASS",
+      "details": {
+        "secret_hits": [],
+        "gitignore_ok": {
+          ".env": true,
+          ".venv": true,
+          ".cache": true,
+          "runtime_data": true,
+          ".dsh-pyenv": true
+        },
+        "git_check_ignore_env": true,
+        "tracked_secret_paths": ""
+      }
+    },
+    {
+      "id": "G5",
+      "name": "GitHub Actions workflow valid & consistent",
+      "status": "PASS",
+      "details": {
+        "yaml_valid": true,
+        "missing_tokens": [],
+        "path": ".github/workflows/ci.yml"
+      }
+    },
+    {
+      "id": "G6",
+      "name": "Frontend XSS static self-check",
+      "status": "PASS",
+      "details": {
+        "static_files": [
+          "index.html"
+        ],
+        "forbidden_found": [],
+        "textContent_count": 25
+      }
+    }
+  ]
+}

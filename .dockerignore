@@ -1,0 +1,10 @@
+.venv
+.env
+.cache
+.pytest_cache
+__pycache__
+*.egg-info
+runtime_data
+*.db
+.dsh-pyenv
+PROMPT_FOR_DEEPSEEK.txt

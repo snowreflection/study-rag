@@ -1,0 +1,173 @@
+{
+  "generated_at": "2026-12-22T20:20:45+08:00",
+  "project": "StudyRAG Studio",
+  "version": "1.0.0",
+  "overall_status": "PASS",
+  "gate_results": [
+    {
+      "id": "G1",
+      "name": "350+ baseline + J1 persistence tests all green",
+      "status": "PASS"
+    },
+    {
+      "id": "G2",
+      "name": "Playwright UI E2E + 4 1440x900 screenshots",
+      "status": "PASS"
+    },
+    {
+      "id": "G3",
+      "name": "Real local Embedding + BM25 + Hybrid + DeepSeek Live report",
+      "status": "PASS"
+    },
+    {
+      "id": "G4",
+      "name": "Security scan (no hardcoded keys / .env ignored)",
+      "status": "PASS"
+    },
+    {
+      "id": "G5",
+      "name": "GitHub Actions workflow valid & consistent",
+      "status": "PASS"
+    },
+    {
+      "id": "G6",
+      "name": "Frontend XSS static self-check",
+      "status": "PASS"
+    },
+    {
+      "id": "G7",
+      "name": "汇总全部实跑数字写入 reports/run_summary.json",
+      "status": "PASS"
+    }
+  ],
+  "environment": {
+    "python": "3.11.2",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "python_executable": "D:\\Projects\\study-rag\\.venv\\Scripts\\python.exe"
+  },
+  "tests_total": 412,
+  "tests_passed": 412,
+  "tests_failed": 0,
+  "tests_skipped": 0,
+  "baseline_tests_total": 350,
+  "baseline_tests_passed": 350,
+  "new_j1_tests": 52,
+  "e2e_tests": 10,
+  "offline_tests": {
+    "total": 402,
+    "passed": 402,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "time": 19.134,
+    "new_j1": 52,
+    "e2e": 0
+  },
+  "e2e": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "time": 13.843,
+    "new_j1": 0,
+    "e2e": 10
+  },
+  "eval_mode": "live",
+  "valid_samples": 40,
+  "retrieval_ablation": {
+    "bm25": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 0.9333,
+        "recall_at_5": 0.9333,
+        "mrr_at_5": 0.8778
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.9688
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 0.8571,
+        "recall_at_5": 0.8571,
+        "mrr_at_5": 0.7738
+      }
+    },
+    "vector": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 0.9667,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8233
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 0.9375,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8458
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.7976
+      }
+    },
+    "hybrid": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8556
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.9062
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.7976
+      }
+    }
+  },
+  "generation_eval": {
+    "total_questions": 40,
+    "answerable_total": 30,
+    "unanswerable_total": 10,
+    "answer_accuracy": 90.0,
+    "answer_accuracy_count": 27,
+    "refusal_accuracy": 100.0,
+    "refusal_accuracy_count": 10,
+    "overall_accuracy": 92.5,
+    "false_refusal_count": 2,
+    "citation_presence_rate": 96.67,
+    "citation_id_valid_rate": 96.67,
+    "citation_groundedness_rate": 100.0,
+    "faithfulness_avg": 4.92,
+    "hallucination_count": 0,
+    "hallucination_rate": 0.0,
+    "latency_p50_ms": 697.9,
+    "latency_p95_ms": 1519.2,
+    "latency_mean_ms": 783.2,
+    "prompt_tokens": 102721,
+    "completion_tokens": 4108,
+    "total_tokens": 106829,
+    "estimated_cost_cny": 0.2383,
+    "estimated_cost_usd": 0.0331
+  },
+  "failure_analysis_count": 5,
+  "screenshots": [
+    "docs/screenshots/01_qa_workspace.png",
+    "docs/screenshots/02_refusal_and_idempotency.png",
+    "docs/screenshots/03_eval_dashboard.png",
+    "docs/screenshots/04_audit_history.png"
+  ],
+  "verify_duration_seconds": 47.0
+}
