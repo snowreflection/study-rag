@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T20:20:45+08:00",
+  "generated_at": "2026-12-22T20:24:57+08:00",
   "overall_status": "PASS",
   "gates": [
     {
@@ -8,14 +8,14 @@
       "status": "PASS",
       "details": {
         "returncode": 0,
-        "seconds": 21.9,
+        "seconds": 44.0,
         "stats": {
           "total": 402,
           "passed": 402,
           "failed": 0,
           "errors": 0,
           "skipped": 0,
-          "time": 19.134,
+          "time": 39.061,
           "new_j1": 52,
           "e2e": 0
         },
@@ -30,21 +30,21 @@
       "status": "PASS",
       "details": {
         "returncode": 0,
-        "seconds": 15.7,
+        "seconds": 25.2,
         "stats": {
           "total": 10,
           "passed": 10,
           "failed": 0,
           "errors": 0,
           "skipped": 0,
-          "time": 13.843,
+          "time": 21.171,
           "new_j1": 0,
           "e2e": 10
         },
         "screenshots": {
           "01_qa_workspace.png": {
             "exists": true,
-            "bytes": 191309,
+            "bytes": 191744,
             "size": [
               1440,
               900
@@ -52,7 +52,7 @@
           },
           "02_refusal_and_idempotency.png": {
             "exists": true,
-            "bytes": 189416,
+            "bytes": 188915,
             "size": [
               1440,
               900
@@ -60,7 +60,7 @@
           },
           "03_eval_dashboard.png": {
             "exists": true,
-            "bytes": 117018,
+            "bytes": 116728,
             "size": [
               1440,
               900
@@ -68,7 +68,7 @@
           },
           "04_audit_history.png": {
             "exists": true,
-            "bytes": 83555,
+            "bytes": 94209,
             "size": [
               1440,
               900

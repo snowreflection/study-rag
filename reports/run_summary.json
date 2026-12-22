@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T20:20:45+08:00",
+  "generated_at": "2026-12-22T20:24:57+08:00",
   "project": "StudyRAG Studio",
   "version": "1.0.0",
   "overall_status": "PASS",
@@ -59,7 +59,7 @@
     "failed": 0,
     "errors": 0,
     "skipped": 0,
-    "time": 19.134,
+    "time": 39.061,
     "new_j1": 52,
     "e2e": 0
   },
@@ -69,7 +69,7 @@
     "failed": 0,
     "errors": 0,
     "skipped": 0,
-    "time": 13.843,
+    "time": 21.171,
     "new_j1": 0,
     "e2e": 10
   },
@@ -169,5 +169,5 @@
     "docs/screenshots/03_eval_dashboard.png",
     "docs/screenshots/04_audit_history.png"
   ],
-  "verify_duration_seconds": 47.0
+  "verify_duration_seconds": 89.6
 }
