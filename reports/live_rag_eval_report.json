@@ -1,0 +1,325 @@
+{
+  "eval_mode": "live",
+  "generated_at": "2026-12-22T20:22:26",
+  "dataset": "evals/rag_benchmark_40.jsonl",
+  "corpus_documents": 8,
+  "corpus_chunks": 21,
+  "embedding_model": "BAAI/bge-small-zh-v1.5",
+  "embedding_dimension": 512,
+  "generation_model": "deepseek-chat",
+  "valid_samples": 40,
+  "sample_size": 40,
+  "settings": {
+    "top_k": 5,
+    "vector_weight": 0.6,
+    "candidate_k": 20,
+    "limit": null
+  },
+  "retrieval_ablation": {
+    "bm25": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 0.9333,
+        "recall_at_5": 0.9333,
+        "mrr_at_5": 0.8778
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.9688
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 0.8571,
+        "recall_at_5": 0.8571,
+        "mrr_at_5": 0.7738
+      }
+    },
+    "vector": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 0.9667,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8233
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 0.9375,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8458
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.7976
+      }
+    },
+    "hybrid": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8556
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.9062
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.7976
+      }
+    }
+  },
+  "generation_eval": {
+    "total_questions": 40,
+    "answerable_total": 30,
+    "unanswerable_total": 10,
+    "answer_accuracy": 90.0,
+    "answer_accuracy_count": 27,
+    "refusal_accuracy": 100.0,
+    "refusal_accuracy_count": 10,
+    "overall_accuracy": 92.5,
+    "false_refusal_count": 2,
+    "citation_presence_rate": 96.67,
+    "citation_id_valid_rate": 96.67,
+    "citation_groundedness_rate": 100.0,
+    "faithfulness_avg": 4.92,
+    "hallucination_count": 0,
+    "hallucination_rate": 0.0,
+    "latency_p50_ms": 697.9,
+    "latency_p95_ms": 1519.2,
+    "latency_mean_ms": 783.2,
+    "prompt_tokens": 102721,
+    "completion_tokens": 4108,
+    "total_tokens": 106829,
+    "estimated_cost_cny": 0.2383,
+    "estimated_cost_usd": 0.0331
+  },
+  "failure_cases": [
+    {
+      "id": "RQ-017",
+      "question": "外部调用失败后要重试几次，每次等待多久？",
+      "failure_type": "wrong_answer",
+      "expected_chunk_ids": [
+        "chunk-170f8962db759ffb"
+      ],
+      "retrieved_chunk_ids": [
+        "chunk-0b01b86fb0159729",
+        "chunk-170f8962db759ffb",
+        "chunk-ab69ccfac5372d05",
+        "chunk-a9de166dd46bfba3",
+        "chunk-3ecea3675ec5def8"
+      ],
+      "answer_preview": "根据现有资料，外部调用策略常用 `max_attempts=3`、`retry_delay_seconds=0.1`，并采用指数退避加 jitter（例如 1s、2s、4s）[来源2]。但证据未明确说明“重试几次”是指总尝试 3 次还是首次之外再重试 3 次，也未给出每次等待时间的确定值，因此无法据此确定具体重试次数和每次等待时长。",
+      "reason": "证据2明确给出 max_attempts=3、retry_delay_seconds=0.1，回答虽引用正确却以语义歧义为由拒绝给出确定值，属过度拒答。",
+      "error_category": "over_refusal"
+    },
+    {
+      "id": "RQ-032",
+      "question": "怎样证明回答里的每一句都有对应原文支持？",
+      "failure_type": "over_refusal",
+      "expected_chunk_ids": [
+        "chunk-22713d0d47b55329"
+      ],
+      "retrieved_chunk_ids": [
+        "chunk-22713d0d47b55329",
+        "chunk-43cddbd448935461",
+        "chunk-3ecea3675ec5def8",
+        "chunk-ab69ccfac5372d05",
+        "chunk-2868cf1b3c22440d"
+      ],
+      "answer_preview": "根据现有资料无法回答。证据只说明“引用忠实度（citation groundedness）要求每一句带引用的话都能从对应 chunk 找到支持”[来源1]，但没有给出证明回答中每一句都有对应原文支持的具体方法。",
+      "reason": "证据已给出引用忠实度定义及句子级 citation accuracy 等核验方式，模型却称无法回答并拒答，属过度拒答；引用本身与证据一致。",
+      "error_category": "over_refusal"
+    },
+    {
+      "id": "RQ-036",
+      "question": "一个分支被连续推送时，怎么让前一次还在跑的 workflow 自动停止？",
+      "failure_type": "over_refusal",
+      "expected_chunk_ids": [
+        "chunk-64f8511142329ee4"
+      ],
+      "retrieved_chunk_ids": [
+        "chunk-cfe06a341e49ab51",
+        "chunk-2868cf1b3c22440d",
+        "chunk-64f8511142329ee4",
+        "chunk-46f43127e00a472b",
+        "chunk-170f8962db759ffb"
+      ],
+      "answer_preview": "根据现有资料无法回答。证据中仅提到“concurrency group 与 cancel-in-progress: true 自动取消旧的同分支运行”[来源3]，但未说明如何配置 concurrency group 以在连续推送同一分支时取消前一次仍在运行的 workflow。",
+      "reason": "证据3已明确给出 concurrency group 与 cancel-in-progress: true 可自动取消旧的同分支运行，足以回答；模型却以“未说明如何配置”为由拒答，属过度拒答。",
+      "error_category": "over_refusal"
+    }
+  ],
+  "boundary_cases": [
+    {
+      "id": "RQ-023",
+      "question": "如何在测试结束后自动还原被测试修改过的环境变量？",
+      "boundary": "low_faithfulness_or_citation",
+      "answer_preview": "根据现有资料，使用 `monkeypatch.setenv` 修改环境变量后会自动还原[来源1][来源2]；在异常注入场景中，用 `monkeypatch.setenv` 打开开关并在 teardown 自动恢复[来源2]。",
+      "reason": "回答准确指出 monkeypatch.setenv 修改环境变量后自动还原，并引用证据1、2，与参考答案一致。"
+    },
+    {
+      "id": "RQ-002",
+      "question": "同一个写请求被重复发送也不会多产生数据，这种性质叫什么？服务器靠什么请求头识别重放？",
+      "boundary": "semantic_hard_case",
+      "answer_preview": "这种性质叫**幂等性（idempotent）**：重复执行与执行一次的效果相同[来源1][来源5]。\n\n服务器靠请求头 **Idempotency-Key** 识别重放：服务端以（用户、端点、幂等键）为作用域保存首次结果，同键重放返回原资源，并返回响应头 X-Idempotent-Replay: true，数据库不能新增重复行[来源1]。",
+      "reason": "correct via semantic retrieval"
+    }
+  ],
+  "failure_case_count": 3,
+  "failure_analysis_count": 5,
+  "failure_analysis": [
+    {
+      "id": "RQ-017",
+      "question": "外部调用失败后要重试几次，每次等待多久？",
+      "failure_type": "wrong_answer",
+      "expected_chunk_ids": [
+        "chunk-170f8962db759ffb"
+      ],
+      "retrieved_chunk_ids": [
+        "chunk-0b01b86fb0159729",
+        "chunk-170f8962db759ffb",
+        "chunk-ab69ccfac5372d05",
+        "chunk-a9de166dd46bfba3",
+        "chunk-3ecea3675ec5def8"
+      ],
+      "answer_preview": "根据现有资料，外部调用策略常用 `max_attempts=3`、`retry_delay_seconds=0.1`，并采用指数退避加 jitter（例如 1s、2s、4s）[来源2]。但证据未明确说明“重试几次”是指总尝试 3 次还是首次之外再重试 3 次，也未给出每次等待时间的确定值，因此无法据此确定具体重试次数和每次等待时长。",
+      "reason": "证据2明确给出 max_attempts=3、retry_delay_seconds=0.1，回答虽引用正确却以语义歧义为由拒绝给出确定值，属过度拒答。",
+      "error_category": "over_refusal",
+      "kind": "failure"
+    },
+    {
+      "id": "RQ-032",
+      "question": "怎样证明回答里的每一句都有对应原文支持？",
+      "failure_type": "over_refusal",
+      "expected_chunk_ids": [
+        "chunk-22713d0d47b55329"
+      ],
+      "retrieved_chunk_ids": [
+        "chunk-22713d0d47b55329",
+        "chunk-43cddbd448935461",
+        "chunk-3ecea3675ec5def8",
+        "chunk-ab69ccfac5372d05",
+        "chunk-2868cf1b3c22440d"
+      ],
+      "answer_preview": "根据现有资料无法回答。证据只说明“引用忠实度（citation groundedness）要求每一句带引用的话都能从对应 chunk 找到支持”[来源1]，但没有给出证明回答中每一句都有对应原文支持的具体方法。",
+      "reason": "证据已给出引用忠实度定义及句子级 citation accuracy 等核验方式，模型却称无法回答并拒答，属过度拒答；引用本身与证据一致。",
+      "error_category": "over_refusal",
+      "kind": "failure"
+    },
+    {
+      "id": "RQ-036",
+      "question": "一个分支被连续推送时，怎么让前一次还在跑的 workflow 自动停止？",
+      "failure_type": "over_refusal",
+      "expected_chunk_ids": [
+        "chunk-64f8511142329ee4"
+      ],
+      "retrieved_chunk_ids": [
+        "chunk-cfe06a341e49ab51",
+        "chunk-2868cf1b3c22440d",
+        "chunk-64f8511142329ee4",
+        "chunk-46f43127e00a472b",
+        "chunk-170f8962db759ffb"
+      ],
+      "answer_preview": "根据现有资料无法回答。证据中仅提到“concurrency group 与 cancel-in-progress: true 自动取消旧的同分支运行”[来源3]，但未说明如何配置 concurrency group 以在连续推送同一分支时取消前一次仍在运行的 workflow。",
+      "reason": "证据3已明确给出 concurrency group 与 cancel-in-progress: true 可自动取消旧的同分支运行，足以回答；模型却以“未说明如何配置”为由拒答，属过度拒答。",
+      "error_category": "over_refusal",
+      "kind": "failure"
+    },
+    {
+      "id": "RQ-023",
+      "question": "如何在测试结束后自动还原被测试修改过的环境变量？",
+      "boundary": "low_faithfulness_or_citation",
+      "answer_preview": "根据现有资料，使用 `monkeypatch.setenv` 修改环境变量后会自动还原[来源1][来源2]；在异常注入场景中，用 `monkeypatch.setenv` 打开开关并在 teardown 自动恢复[来源2]。",
+      "reason": "回答准确指出 monkeypatch.setenv 修改环境变量后自动还原，并引用证据1、2，与参考答案一致。",
+      "kind": "boundary"
+    },
+    {
+      "id": "RQ-002",
+      "question": "同一个写请求被重复发送也不会多产生数据，这种性质叫什么？服务器靠什么请求头识别重放？",
+      "boundary": "semantic_hard_case",
+      "answer_preview": "这种性质叫**幂等性（idempotent）**：重复执行与执行一次的效果相同[来源1][来源5]。\n\n服务器靠请求头 **Idempotency-Key** 识别重放：服务端以（用户、端点、幂等键）为作用域保存首次结果，同键重放返回原资源，并返回响应头 X-Idempotent-Replay: true，数据库不能新增重复行[来源1]。",
+      "reason": "correct via semantic retrieval",
+      "kind": "boundary"
+    }
+  ],
+  "notes": "真实本地 BGE 向量 + BM25 + Hybrid 消融；DeepSeek API 真实生成和 LLM-as-a-Judge。失败案例来自本次实跑。",
+  "retrieval_metrics": {
+    "bm25": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 0.9333,
+        "recall_at_5": 0.9333,
+        "mrr_at_5": 0.8778
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.9688
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 0.8571,
+        "recall_at_5": 0.8571,
+        "mrr_at_5": 0.7738
+      }
+    },
+    "vector": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 0.9667,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8233
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 0.9375,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8458
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.7976
+      }
+    },
+    "hybrid": {
+      "overall": {
+        "cases": 30,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.8556
+      },
+      "exact_term": {
+        "cases": 16,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.9062
+      },
+      "semantic_rewrite": {
+        "cases": 14,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr_at_5": 0.7976
+      }
+    }
+  },
+  "answer_accuracy": 90.0,
+  "refusal_accuracy": 100.0,
+  "citation_groundedness_rate": 100.0,
+  "faithfulness_avg": 4.92,
+  "latency_p50_ms": 697.9,
+  "latency_p95_ms": 1519.2,
+  "total_tokens": 106829,
+  "estimated_cost_cny": 0.2383
+}

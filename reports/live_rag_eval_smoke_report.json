@@ -1,0 +1,70 @@
+{
+  "eval_mode": "live",
+  "generated_at": "2026-12-22T20:01:33",
+  "dataset": "evals/rag_benchmark_40.jsonl",
+  "corpus_documents": 8,
+  "corpus_chunks": 21,
+  "embedding_model": "BAAI/bge-small-zh-v1.5",
+  "embedding_dimension": 512,
+  "generation_model": "deepseek-chat",
+  "valid_samples": 8,
+  "sample_size": 8,
+  "settings": {
+    "top_k": 5,
+    "vector_weight": 0.6,
+    "candidate_k": 20,
+    "limit": 8
+  },
+  "retrieval_ablation": null,
+  "generation_eval": {
+    "total_questions": 8,
+    "answerable_total": 6,
+    "unanswerable_total": 2,
+    "answer_accuracy": 100.0,
+    "answer_accuracy_count": 6,
+    "refusal_accuracy": 100.0,
+    "refusal_accuracy_count": 2,
+    "overall_accuracy": 100.0,
+    "false_refusal_count": 0,
+    "citation_presence_rate": 100.0,
+    "citation_id_valid_rate": 100.0,
+    "citation_groundedness_rate": 100.0,
+    "faithfulness_avg": 5.0,
+    "hallucination_count": 0,
+    "hallucination_rate": 0.0,
+    "latency_p50_ms": 1024.5,
+    "latency_p95_ms": 1706.7,
+    "latency_mean_ms": 1223.4,
+    "prompt_tokens": 21771,
+    "completion_tokens": 878,
+    "total_tokens": 22649,
+    "estimated_cost_cny": 0.0506,
+    "estimated_cost_usd": 0.007
+  },
+  "failure_cases": [],
+  "boundary_cases": [
+    {
+      "id": "RQ-002",
+      "question": "同一个写请求被重复发送也不会多产生数据，这种性质叫什么？服务器靠什么请求头识别重放？",
+      "boundary": "semantic_hard_case",
+      "answer_preview": "这种性质叫**幂等性（idempotent）**：重复执行与执行一次的效果相同[来源1][来源5]。\n\n服务器靠请求头 **Idempotency-Key** 识别重放：服务端以（用户、端点、幂等键）为作用域保存首次结果，同键重放返回原资源，并返回响应头 X-Idempotent-Replay: true，数据库不能新增重复行[来源1]。",
+      "reason": "correct via semantic retrieval"
+    },
+    {
+      "id": "RQ-005",
+      "question": "数据库怎样让读取和写入同时进行而互不等待？",
+      "boundary": "semantic_hard_case",
+      "answer_preview": "根据现有资料，SQLite 是单写多读的嵌入式数据库，使用 WAL 模式（`PRAGMA journal_mode = WAL`）可以让读不阻塞写、写不阻塞读[来源1]。",
+      "reason": "correct via semantic retrieval"
+    },
+    {
+      "id": "RQ-008",
+      "question": "怎样避免数据库在事务从读升级到写时出现忙错误？",
+      "boundary": "semantic_hard_case",
+      "answer_preview": "根据现有资料，避免数据库在事务从读升级到写时出现忙错误的方法包括：\n\n1. 需要写入时使用 `BEGIN IMMEDIATE` 立即取得写锁，避免锁升级冲突[来源1]。\n2. 设置 `PRAGMA busy_timeout = 5000`，让等待锁最多持续 5000 毫秒[来源1]。\n3. 使用 WAL 模式（`PRAGMA journal_mode = WAL`），让读不阻塞写、写不阻塞读[来源",
+      "reason": "correct via semantic retrieval"
+    }
+  ],
+  "failure_case_count": 0,
+  "notes": "真实本地 BGE 向量 + BM25 + Hybrid 消融；DeepSeek API 真实生成和 LLM-as-a-Judge。失败案例来自本次实跑。"
+}
