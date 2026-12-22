@@ -1,0 +1,33 @@
+{
+  "k": 2,
+  "configurations": {
+    "bm25": [
+      {"case_id": "direct-txt", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-0"], "duration_ms": 5.0},
+      {"case_id": "direct-pdf", "expected_chunk_ids": ["chunk-1"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 6.0},
+      {"case_id": "multi-format", "expected_chunk_ids": ["chunk-0", "chunk-1"], "retrieved_chunk_ids": ["chunk-0"], "duration_ms": 7.0},
+      {"case_id": "direct-markdown", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-0"], "duration_ms": 5.0},
+      {"case_id": "refusal", "expected_chunk_ids": [], "retrieved_chunk_ids": ["chunk-0"], "duration_ms": 4.0}
+    ],
+    "vector": [
+      {"case_id": "direct-txt", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-1", "chunk-0"], "duration_ms": 8.0},
+      {"case_id": "direct-pdf", "expected_chunk_ids": ["chunk-1"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 9.0},
+      {"case_id": "multi-format", "expected_chunk_ids": ["chunk-0", "chunk-1"], "retrieved_chunk_ids": ["chunk-1", "chunk-0"], "duration_ms": 10.0},
+      {"case_id": "direct-markdown", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 8.0},
+      {"case_id": "refusal", "expected_chunk_ids": [], "retrieved_chunk_ids": ["chunk-1"], "duration_ms": 7.0}
+    ],
+    "hybrid": [
+      {"case_id": "direct-txt", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 12.0},
+      {"case_id": "direct-pdf", "expected_chunk_ids": ["chunk-1"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 13.0},
+      {"case_id": "multi-format", "expected_chunk_ids": ["chunk-0", "chunk-1"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 14.0},
+      {"case_id": "direct-markdown", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 12.0},
+      {"case_id": "refusal", "expected_chunk_ids": [], "retrieved_chunk_ids": ["chunk-0"], "duration_ms": 11.0}
+    ],
+    "hybrid_rerank": [
+      {"case_id": "direct-txt", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 30.0},
+      {"case_id": "direct-pdf", "expected_chunk_ids": ["chunk-1"], "retrieved_chunk_ids": ["chunk-1", "chunk-0"], "duration_ms": 32.0},
+      {"case_id": "multi-format", "expected_chunk_ids": ["chunk-0", "chunk-1"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 35.0},
+      {"case_id": "direct-markdown", "expected_chunk_ids": ["chunk-0"], "retrieved_chunk_ids": ["chunk-0", "chunk-1"], "duration_ms": 30.0},
+      {"case_id": "refusal", "expected_chunk_ids": [], "retrieved_chunk_ids": [], "duration_ms": 28.0}
+    ]
+  }
+}
