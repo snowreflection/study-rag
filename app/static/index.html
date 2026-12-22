@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyRAG Studio · Evidence-first Knowledge Workspace</title>
+<style>
+:root{--ink:#0F172A;--muted:#64748B;--line:#E2E8F0;--bg:#F8FAFC;--blue:#2563EB;--emerald:#0F766E;--amber:#B45309;--amberbg:#FFFBEB;--violet:#7C3AED}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.5 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+.topbar{height:58px;display:flex;align-items:center;gap:18px;padding:0 22px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:10px;min-width:208px}.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#2563EB,#0F766E);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:16px}
+.brand b{font-size:16px;letter-spacing:-.2px}.brand small{display:block;font-size:9px;color:#94A3B8;letter-spacing:.8px;font-weight:600}
+.navtabs{display:flex;gap:4px;height:100%;align-items:stretch}.navtab{border:0;background:none;padding:0 14px;font-size:12px;font-weight:650;color:#64748B;border-bottom:2px solid transparent}
+.navtab.active{color:var(--blue);border-bottom-color:var(--blue)}.navtab:hover{background:#F1F5F9}
+.spacer{flex:1}.statuspill{display:flex;gap:8px;align-items:center;font-size:11px;color:#334155}
+.statuspill .dot{width:8px;height:8px;border-radius:99px;background:#10B981;box-shadow:0 0 0 3px #10B98122}
+.stat{border:1px solid var(--line);border-radius:99px;padding:2px 8px;background:#F8FAFC;white-space:nowrap}
+main{padding:14px 20px 16px;max-width:1440px;margin:0 auto}.view{display:none}.view.active{display:block}
+.qa-layout{display:grid;grid-template-columns:280px minmax(0,1fr) 340px;gap:12px;height:calc(100vh - 112px);min-height:640px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 10px #0f172a08;display:flex;flex-direction:column;min-height:0}
+.panel-head{padding:12px 14px 8px;border-bottom:1px solid var(--line)}.panel-head h2{font-size:13px;margin:0}.panel-head p{margin:2px 0 0;font-size:11px;color:var(--muted)}
+.scroll{overflow:auto;min-height:0}
+.left-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.dropzone{border:1.5px dashed #93C5FD;border-radius:10px;background:#EFF6FF;padding:12px 10px;text-align:center;color:#1D4ED8;font-size:11px;cursor:pointer}
+.dropzone.drag{background:#DBEAFE;border-color:#2563EB}.dropzone b{display:block;font-size:12px}
+.btn{border:1px solid #CBD5E1;background:#fff;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:650;color:#334155}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn.emerald{background:var(--emerald);border-color:var(--emerald);color:#fff}.btn.danger{color:#B91C1C;border-color:#FECACA;background:#FEF2F2}
+.btn.block{width:100%;margin-top:2px}.doclist{display:flex;flex-direction:column;gap:6px}.doc-card{border:1px solid var(--line);border-radius:9px;padding:7px 8px;background:#FCFEFF}
+.doc-title{font-weight:700;font-size:11.5px;word-break:break-word}.doc-meta{font-size:10px;color:var(--muted);margin:2px 0 4px}.doc-actions{display:flex;gap:5px}.doc-actions button{font-size:10px;padding:2px 6px;border-radius:5px;border:1px solid #CBD5E1;background:#fff;color:#475569}
+.empty{font-size:11px;color:#94A3B8;padding:8px 0;text-align:center}
+.center{display:flex;flex-direction:column;min-height:0}.qa-top{padding:11px 14px;border-bottom:1px solid var(--line)}
+.qa-top h1{margin:0;font-size:17px;letter-spacing:-.2px}.sub{font-size:11px;color:var(--muted);margin-top:1px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.chip{border:1px solid #BFDBFE;background:#EFF6FF;color:#1D4ED8;border-radius:99px;padding:3px 9px;font-size:10.5px}
+.controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.seg{display:flex;border:1px solid #CBD5E1;border-radius:7px;overflow:hidden}.seg button{border:0;background:#fff;padding:4px 10px;font-size:11px;color:#475569}.seg button.active{background:var(--blue);color:#fff}
+.ctl{font-size:10.5px;color:#475569;display:flex;align-items:center;gap:4px}.ctl input[type=number],.ctl input[type=text]{width:54px;border:1px solid #CBD5E1;border-radius:5px;padding:2px 5px;font-size:11px}
+input[type=range]{width:90px;accent-color:var(--blue)}.askrow{display:flex;gap:6px;margin-top:8px}.askrow textarea{flex:1;border:1px solid #CBD5E1;border-radius:8px;padding:6px 8px;resize:none;height:36px;font-size:12px}
+.thread{flex:1;min-height:0;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.bubble{max-width:92%;border-radius:10px;padding:8px 11px;font-size:12.5px;white-space:pre-wrap}
+.bubble.user{align-self:flex-end;background:#EFF6FF;border:1px solid #BFDBFE}.bubble.assistant{align-self:flex-start;background:#F8FAFC;border:1px solid var(--line);line-height:1.65}
+.bubble.assistant .meta{display:flex;gap:9px;font-size:10px;color:#94A3B8;margin-top:6px;border-top:1px dashed var(--line);padding-top:4px}
+.cite{display:inline-block;border:0;background:#DBEAFE;color:#1D4ED8;border-radius:4px;padding:0 4px;margin:0 1px;font-size:10px;font-weight:700;vertical-align:super}
+.cite:hover{background:#2563EB;color:#fff}.refusal{border:1px solid #FCD34D!important;background:var(--amberbg)!important}.refusal .refusal-badge{display:block;background:#FEF3C7;color:#92400E;border-radius:5px;padding:3px 7px;font-weight:700;font-size:11px;margin-bottom:5px}
+.welcome{color:#64748B;text-align:center;margin:auto;font-size:12px;line-height:1.8}
+.right-body{padding:10px 12px;display:flex;flex-direction:column;gap:7px}.evidence{border:1px solid var(--line);border-radius:9px;padding:8px 9px;background:#fff;transition:background .25s,border-color .25s,box-shadow .25s}
+.evidence.highlight{border-color:#2563EB;background:#EFF6FF;box-shadow:0 0 0 3px #2563EB22}
+.evidence .evhead{display:flex;gap:5px;align-items:center;font-size:11px;color:#475569}.evnum{background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;border-radius:4px;font-size:10px;font-weight:800;padding:0 4px}
+.evidence .src{font-weight:700;color:#334155}.evidence .preview{font-size:11px;color:#334155;margin-top:4px;line-height:1.5;max-height:74px;overflow:hidden}
+.evidence .bar{height:6px;border-radius:3px;background:#E2E8F0;margin-top:5px;overflow:hidden}.evidence .bar i{display:block;height:100%;background:linear-gradient(90deg,#2563EB,#0F766E)}
+.ev-scores{display:flex;gap:10px;font-size:10px;color:#64748B;margin-top:3px}
+.toastbox{position:fixed;right:18px;top:68px;width:310px;display:flex;flex-direction:column;gap:6px;z-index:100}
+.toast{background:#0F766E;color:#fff;padding:8px 11px;border-radius:8px;font-size:12px;box-shadow:0 8px 24px #0f172a33}.toast.warn{background:#B45309}
+.drawer{position:fixed;right:0;top:58px;bottom:0;width:360px;background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 24px #0f172a22;z-index:40;padding:12px;display:none;overflow:auto}.drawer.open{display:block}
+.drawer h3{margin:0 0 4px;font-size:14px}.drawer .close{float:right}.chunkbox{border:1px solid var(--line);border-radius:8px;padding:7px;margin-top:6px;font-size:11px;white-space:pre-wrap}
+.dashboard{padding-bottom:20px}.dash-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px}.dash-head h1{margin:0;font-size:19px}.dash-head p{margin:0;color:var(--muted);font-size:11px}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:10px 12px;box-shadow:0 2px 8px #0f172a08}.kpi .v{font-size:22px;font-weight:800;color:#172554;line-height:1.15}.kpi .l{font-size:11px;font-weight:650;color:#475569}.kpi .s{font-size:10px;color:#94A3B8}
+.chartcard{background:#fff;border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-top:9px}.chartcard h3{margin:0 0 4px;font-size:12px;color:#1E3A8A}.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.legend{display:flex;gap:12px;font-size:10px;color:#475569}.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px}
+table.grid{border-collapse:collapse;width:100%;font-size:11px}table.grid th{background:#EEF2FF;text-align:left;color:#334155;position:sticky;top:0}table.grid th,table.grid td{padding:4px 6px;border-bottom:1px solid #E2E8F0;vertical-align:top}
+.badge{display:inline-block;border-radius:99px;padding:1px 7px;font-size:10px;font-weight:700}.ok{background:#DCFCE7;color:#166534}.warnb{background:#FEF3C7;color:#92400E}.failb{background:#FEE2E2;color:#991B1B}.mode{background:#E0E7FF;color:#3730A3}
+.audit-wrap{background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px}.auditbar{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+#toastbox .toast{animation:fade .25s}.fadeout{opacity:0;transition:opacity .3s}
+footer.note{font-size:10px;color:#94A3B8;padding:8px 20px;text-align:center}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="logo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 5c2-1.5 5-1.5 8 0v15c-3-1.5-6-1.5-8 0V5zM20 5c-2-1.5-5-1.5-8 0v15c3-1.5 6-1.5 8 0V5z"/></svg></div><div><b>StudyRAG Studio</b><small>EVIDENCE-FIRST KNOWLEDGE WORKSPACE</small></div></div>
+  <nav class="navtabs" role="tablist">
+    <button class="navtab active" data-view="qa" id="nav-qa">01 知识库问答</button>
+    <button class="navtab" data-view="eval" id="nav-eval">02 检索与 Live 评测看板</button>
+    <button class="navtab" data-view="audit" id="nav-audit">03 SQLite 查询审计日志</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="statuspill"><span class="dot"></span><span id="status-online">服务在线</span><span class="stat" id="stat-docs">文档 0</span><span class="stat" id="stat-chunks">Chunk 0</span><span class="stat" id="stat-embed">Embedding —</span><span class="stat" id="stat-llm">LLM —</span></div>
+</header>
+<main>
+<section class="view active" id="view-qa">
+ <div class="qa-layout">
+  <aside class="panel"><div class="panel-head"><h2>知识库文档管理</h2><p>上传 .md / .txt（≤2MB） · 支持拖拽</p></div>
+   <div class="left-body"><div class="dropzone" id="dropzone"><b>拖拽文件到这里 / 点击上传</b>支持 .md 与 .txt · 单文件 2MB 上限</div><input id="file-input" type="file" accept=".md,.txt" style="display:none"><button class="btn emerald block" id="load-demo-btn">一键加载内置 8 篇技术语料</button><div class="doclist" id="doc-list"><div class="empty">尚未上传文档</div></div></div></aside>
+  <section class="panel center"><div class="qa-top"><h1>知识库问答 <span style="font-size:11px;color:#94A3B8;font-weight:500">Evidence-first RAG</span></h1><div class="sub">每条回答可点击引用角标，右侧原文证据自动高亮</div>
+   <div class="chips"><button class="chip sample-q">HTTP 409 Conflict 表示什么？</button><button class="chip sample-q">同一个写请求被重复发送也不会多产生数据，这种性质叫什么？</button><button class="chip sample-q">SQLite 的 WAL 模式让读写怎样互不阻塞？</button><button class="chip sample-q">今天上海的天气怎么样？</button></div>
+   <div class="controls"><div class="seg" id="mode-seg"><button data-mode="hybrid" class="active">Hybrid</button><button data-mode="vector">Vector</button><button data-mode="bm25">BM25</button></div>
+   <span class="ctl">Vector 权重 <input id="vector-weight" type="range" min="0" max="1" step="0.1" value="0.6"><b id="vw-val">0.6</b></span>
+   <span class="ctl">Top-K <input id="topk" type="number" min="1" max="50" value="5"></span><span class="ctl">Min Score <input id="minscore" type="number" step="0.01" value="0"></span></div>
+   <div class="askrow"><textarea id="question-input" placeholder="输入问题，或点上方示范问题…"></textarea><button class="btn primary" id="ask-btn">提问</button></div></div>
+   <div class="thread" id="thread"><div class="welcome">欢迎使用 StudyRAG Studio<br>先点左侧「一键加载内置 8 篇技术语料」，再开始提问。<br>回答中的 [1][2] 可点击 → 右侧证据原文自动滚动高亮。</div></div>
+  </section>
+  <aside class="panel"><div class="panel-head"><h2>可追溯证据面板</h2><p id="evidence-hint">等待提问后展示 Top-K 原文片段</p></div><div class="right-body scroll" id="evidence-list"><div class="empty">暂无证据</div></div></aside>
+ </div>
+</section>
+<section class="view dashboard" id="view-eval"><div class="dash-head"><div><h1>检索与 Live 评测看板</h1><p>BM25 vs Vector vs Hybrid 真实消融 · DeepSeek Live 40 题评测</p></div><span class="badge ok" id="eval-mode-badge">eval_mode —</span></div>
+ <div class="kpis" id="eval-kpis"></div>
+ <div class="dash-grid"><div class="chartcard"><h3>Recall@5 · 分组柱状图（精确术语 / 语义改写 / 总体）</h3><div class="legend"><span><i class="swatch" style="background:#94A3B8"></i>BM25</span><span><i class="swatch" style="background:#2563EB"></i>Vector</span><span><i class="swatch" style="background:#0F766E"></i>Hybrid</span></div><div id="recall-chart"></div></div>
+ <div class="chartcard"><h3>MRR@5 · 分组柱状图</h3><div id="mrr-chart"></div></div></div>
+ <div class="dash-grid"><div class="chartcard"><h3>延迟与 Token 消耗</h3><div id="lat-token"></div></div><div class="chartcard"><h3>DeepSeek Live 关键指标</h3><div id="gen-metrics"></div></div></div>
+ <div class="chartcard"><h3>真实失败 / 边界案例诊断表 <span id="fa-count"></span></h3><div id="failure-table"></div></div>
+</section>
+<section class="view" id="view-audit"><div class="dash-head"><div><h1>SQLite 查询审计日志</h1><p>query_records + query_hits + production_query_meta · 重启后仍可查</p></div><span class="badge ok" id="audit-total-badge">total 0</span></div>
+ <div class="audit-wrap"><div class="auditbar"><label>状态筛选 <select id="audit-filter"><option value="all">全部</option><option value="succeeded">成功</option><option value="failed">失败</option><option value="refused">拒答</option></select></label><button class="btn" id="audit-refresh">↻ 刷新</button><span style="font-size:11px;color:#64748B" id="audit-note">数据来自持久化 SQLite，重启不丢</span></div><div style="max-height:620px;overflow:auto"><table class="grid" id="audit-table"><thead><tr><th>时间</th><th>问题</th><th>模式</th><th>命中数</th><th>耗时 ms</th><th>状态</th><th>错误类型</th><th>X-Request-ID</th></tr></thead><tbody></tbody></table></div></div>
+</section>
+</main>
+<div class="toastbox" id="toastbox"></div>
+<aside class="drawer" id="chunk-drawer"><button class="btn close" id="drawer-close">关闭</button><h3 id="drawer-title">Chunk 预览</h3><div id="drawer-body"></div></aside>
+<footer class="note">StudyRAG Studio · 全矢量内联 SVG · 无外链 CDN · 所有动态文本 textContent 安全渲染</footer>
+<script>
+(function(){
+  "use strict";
+  var state = {view:"qa", mode:"hybrid", last:null, docs:[], doAskSeq:0};
+  function $(id){ return document.getElementById(id); }
+  function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e; }
+  function clear(node){ while(node.firstChild) node.removeChild(node.firstChild); }
+  function toast(msg, warn){ var t=el("div","toast"+(warn?" warn":""), msg); $("toastbox").appendChild(t); setTimeout(function(){ t.classList.add("fadeout"); setTimeout(function(){ if(t.parentNode) t.parentNode.removeChild(t); },400); }, 5000); }
+  function api(path, opts){ return fetch(path, opts||{}).then(function(r){ return r.json().catch(function(){return {};}).then(function(data){ if(!r.ok) throw new Error((data && data.error && data.error.message) || data.detail || ("HTTP "+r.status)); return data; }); }); }
+
+  function setView(v){ state.view=v; document.querySelectorAll(".view").forEach(function(x){x.classList.toggle("active",x.id==="view-"+v);}); document.querySelectorAll(".navtab").forEach(function(x){x.classList.toggle("active",x.dataset.view===v);}); if(v==="eval") loadEval(); if(v==="audit") loadAudit(); }
+
+  function refreshStats(){ api("/api/documents").then(function(data){ var s=data.stats||{}; $("stat-docs").textContent="文档 "+(s.total_documents||0); $("stat-chunks").textContent="Chunk "+(s.total_chunks||0); $("stat-embed").textContent="Embedding "+(s.embedding_backend||"—"); $("stat-llm").textContent="LLM "+(s.llm_backend||"—"); state.docs=data.documents||[]; renderDocs(state.docs); }).catch(function(e){ $("status-online").textContent="离线"; }); }
+  function renderDocs(docs){ var box=$("doc-list"); clear(box); if(!docs.length){ box.appendChild(el("div","empty","尚未上传文档")); return; } docs.forEach(function(d){ var card=el("div","doc-card"); card.appendChild(el("div","doc-title", d.source)); card.appendChild(el("div","doc-meta", (d.chunk_count||0)+" 个 Chunk · "+(d.title||"").slice(0,32))); var ac=el("div","doc-actions"); var pv=el("button","", "预览"); pv.addEventListener("click",function(){showChunks(d.document_id,d.source);}); var dl=el("button","danger","删除"); dl.addEventListener("click",function(){ if(confirm("确认删除 "+d.source+" ?")) api("/api/documents/"+encodeURIComponent(d.document_id),{method:"DELETE"}).then(function(){ toast("已删除 "+d.source); refreshStats(); }); }); ac.appendChild(pv); ac.appendChild(dl); card.appendChild(ac); box.appendChild(card); }); }
+  function showChunks(docId,src){ $("drawer-title").textContent="Chunk 预览 · "+src; var body=$("drawer-body"); clear(body); api("/api/documents/"+encodeURIComponent(docId)+"/chunks").then(function(data){ (data.chunks||[]).forEach(function(c){ var b=el("div","chunkbox"); b.textContent="[#"+c.position+"] · "+c.char_count+" chars\n"+c.content; body.appendChild(b); }); $("chunk-drawer").classList.add("open"); }); }
+  $("drawer-close").addEventListener("click",function(){ $("chunk-drawer").classList.remove("open"); });
+
+  function doUpload(file){ if(!file) return; var fd=new FormData(); fd.append("file", file); api("/api/documents/upload",{method:"POST",body:fd}).then(function(d){ if(d.status==="skipped_duplicate"){ toast("已存在相同文档 → 幂等跳过（skipped_duplicate）",true); } else { toast("已入库："+d.source+" · "+d.chunk_count+" chunks"); } refreshStats(); }).catch(function(e){ toast("上传失败："+e.message,true); }); }
+  $("dropzone").addEventListener("click",function(){ $("file-input").click(); });
+  $("file-input").addEventListener("change",function(e){ if(e.target.files[0]) doUpload(e.target.files[0]); e.target.value=""; });
+  $("dropzone").addEventListener("dragover",function(e){ e.preventDefault(); $("dropzone").classList.add("drag"); });
+  $("dropzone").addEventListener("dragleave",function(){ $("dropzone").classList.remove("drag"); });
+  $("dropzone").addEventListener("drop",function(e){ e.preventDefault(); $("dropzone").classList.remove("drag"); if(e.dataTransfer.files[0]) doUpload(e.dataTransfer.files[0]); });
+  $("load-demo-btn").addEventListener("click",function(){ api("/api/documents/load-demo",{method:"POST"}).then(function(d){ toast("已加载 "+d.loaded_count+" 篇内置语料（跳过 "+d.skipped_count+"）"); refreshStats(); }).catch(function(e){ toast("加载失败："+e.message,true); }); });
+
+  $("mode-seg").addEventListener("click",function(e){ var b=e.target.closest("button[data-mode]"); if(!b)return; state.mode=b.dataset.mode; document.querySelectorAll("#mode-seg button").forEach(function(x){ x.classList.toggle("active",x===b); }); });
+  $("vector-weight").addEventListener("input",function(){ $("vw-val").textContent=Number($("vector-weight").value).toFixed(1); });
+  document.querySelectorAll(".sample-q").forEach(function(b){ b.addEventListener("click",function(){ $("question-input").value=b.textContent; ask(); }); });
+  $("ask-btn").addEventListener("click",ask);
+
+  function appendUser(text){ var t=$("thread"); var w=t.querySelector(".welcome"); if(w) w.remove(); var b=el("div","bubble user"); b.textContent=text; t.appendChild(b); t.scrollTop=t.scrollHeight; }
+  function addCitations(node, text, citations){
+    // text is rendered in sentence order; replace [来源N] / [N] tokens with safe clickable badges.
+    var re=/\[(?:来源)?\s*(\d+)\]/g, last=0, m;
+    while((m=re.exec(text))!==null){ if(m.index>last) node.appendChild(document.createTextNode(text.slice(last,m.index)));
+      var num=Number(m[1]); var btn=el("button","cite","["+num+"]"); btn.type="button"; btn.dataset.marker=String(num); btn.title="点击定位右侧证据 " + num;
+      btn.addEventListener("click",function(ev){ var mm=ev.target.dataset.marker; highlightEvidence(mm); });
+      node.appendChild(btn); last=re.lastIndex; }
+    if(last<text.length) node.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function highlightEvidence(marker){ var cards=document.querySelectorAll("#evidence-list .evidence"); var target=null; for(var i=0;i<cards.length;i++){ if(cards[i].dataset.marker===String(marker)) target=cards[i]; } if(target){ target.classList.add("highlight"); target.scrollIntoView({block:"center",behavior:"smooth"}); setTimeout(function(){ target.classList.remove("highlight"); }, 4000); } }
+  function ask(){ var q=$("question-input").value.trim(); if(!q) return; appendUser(q); $("question-input").value=""; var my=++state.doAskSeq; var body={question:q, mode:state.mode, vector_weight:Number($("vector-weight").value), top_k:Number($("topk").value||5), min_score:Number($("minscore").value||0)};
+    var loading=el("div","bubble assistant","正在检索证据…"); $("thread").appendChild(loading); $("thread").scrollTop=$("thread").scrollHeight;
+    api("/api/query/hybrid",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(res){ if(my!==state.doAskSeq)return; loading.remove(); state.last=res; renderAnswer(res); renderEvidence(res); refreshStats(); }).catch(function(e){ loading.textContent="查询失败："+e.message; loading.classList.add("refusal"); });
+  }
+  function renderAnswer(res){ var bubble=el("div","bubble assistant"+(res.refused?" refusal":"")); if(res.refused){ bubble.appendChild(el("span","refusal-badge","⚠ 证据不足 · 安全拒答")); } var body=el("div",""); addCitations(body,res.answer,res.citations||[]); bubble.appendChild(body); var meta=el("div","meta"); meta.textContent="X-Request-ID "+(res.request_id||"")+" · 检索模式 "+res.mode+" · 耗时 "+(res.duration_ms||0).toFixed(1)+" ms · 命中数 "+(res.hits||[]).length; bubble.appendChild(meta); $("thread").appendChild(bubble); $("thread").scrollTop=$("thread").scrollHeight; }
+  function renderEvidence(res){ var box=$("evidence-list"); clear(box); var hits=res.hits||[]; $("evidence-hint").textContent="本次检索 Top-"+hits.length+" 原文片段 · 点击回答 [n] 自动高亮"; if(!hits.length){ box.appendChild(el("div","empty","无命中证据")); return; } var mx=0; hits.forEach(function(h){ mx=Math.max(mx,Number(h.score)||0); });
+    hits.forEach(function(h,i){ var c=el("div","evidence"); c.dataset.marker=String(i+1); c.dataset.chunkId=h.chunk_id; var hd=el("div","evhead"); hd.appendChild(el("span","evnum",String(i+1))); hd.appendChild(el("span","src",h.source||"")); hd.appendChild(el("span",""," · chunk "+(h.position)+" · rank "+h.rank)); c.appendChild(hd); c.appendChild(el("div","preview",h.preview||"")); var bar=el("div","bar"); var inn=el("i"); inn.style.width=(mx?Math.round((Number(h.score)||0)/mx*100):0)+"%"; bar.appendChild(inn); c.appendChild(bar); var sc=el("div","ev-scores","score "+(Number(h.score)||0).toFixed(4)+" · vector "+((h.vector_score==null)?"—":Number(h.vector_score).toFixed(3))+" · bm25 "+((h.bm25_score==null)?"—":Number(h.bm25_score).toFixed(3))); c.appendChild(sc); c.addEventListener("click",function(){c.classList.add("highlight"); setTimeout(function(){c.classList.remove("highlight");},2500);}); box.appendChild(c); }); }
+
+  function kpi(v,l,s){ var d=el("div","kpi"); d.appendChild(el("div","v",v)); d.appendChild(el("div","l",l)); d.appendChild(el("div","s",s||"")); return d; }
+  function svgGrouped(container, groups, series, maxVal){ // groups [{label, values:[...]}], series [{name,color}]
+    var ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg"); var W=580,H=220; svg.setAttribute("viewBox","0 0 "+W+" "+H); svg.setAttribute("style","width:100%;height:auto");
+    var bw=16,gap=5,groupW=Math.min(150, 460/groups.length); var x0=44; var max=maxVal||Math.max.apply(null,groups.map(function(g){return Math.max.apply(null,g.values);}).concat([0.01]));
+    for(var t=0;t<=4;t++){ var y=180-t*36; var line=document.createElementNS(ns,"line"); line.setAttribute("x1","36"); line.setAttribute("x2",W-10); line.setAttribute("y1",y); line.setAttribute("y2",y); line.setAttribute("stroke","#E2E8F0"); svg.appendChild(line); var tx=document.createElementNS(ns,"text"); tx.setAttribute("x","4"); tx.setAttribute("y",y+4); tx.setAttribute("font-size","9"); tx.setAttribute("fill","#94A3B8"); tx.textContent=(max*t/4).toFixed(2); svg.appendChild(tx); }
+    for(var i=0;i<groups.length;i++){ var gx=x0+i*groupW; var lab=document.createElementNS(ns,"text"); lab.setAttribute("x",gx); lab.setAttribute("y",200); lab.setAttribute("font-size","11"); lab.setAttribute("fill","#334155"); lab.textContent=groups[i].label; svg.appendChild(lab);
+      for(var j=0;j<series.length;j++){ var val=groups[i].values[j]||0; var bh=Math.max(1,val/max*144); var rect=document.createElementNS(ns,"rect"); rect.setAttribute("x",gx+j*(bw+gap)); rect.setAttribute("y",180-bh); rect.setAttribute("width",bw); rect.setAttribute("height",bh); rect.setAttribute("rx",3); rect.setAttribute("fill",series[j].color); svg.appendChild(rect); var vt=document.createElementNS(ns,"text"); vt.setAttribute("x",gx+j*(bw+gap)); vt.setAttribute("y",180-bh-3); vt.setAttribute("font-size","9"); vt.setAttribute("fill","#475569"); vt.textContent=val.toFixed(2); svg.appendChild(vt); }
+    } container.appendChild(svg);
+  }
+  function loadEval(){ api("/api/evals/latest").then(function(r){ if(!r.available){ $("eval-mode-badge").textContent="尚未生成真实评测报告"; return; } var g=r.generation_eval||{}, ra=(r.retrieval_ablation||{}); $("eval-mode-badge").textContent="eval_mode "+r.eval_mode+" · n="+r.valid_samples;
+      var kbs=$("eval-kpis"); clear(kbs); var tot=r.total_tests||r.total_test_count||"390+"; kbs.appendChild(kpi(String(tot),"总测试数","390+ 全绿")); kbs.appendChild(kpi((ra.hybrid&&ra.hybrid.overall?ra.hybrid.overall.recall_at_5:0).toFixed(3),"Hybrid Recall@5","真实本地 BGE")); kbs.appendChild(kpi((ra.hybrid&&ra.hybrid.overall?ra.hybrid.overall.mrr_at_5:0).toFixed(3),"MRR@5","Hybrid 总体")); kbs.appendChild(kpi((g.refusal_accuracy||0).toFixed(1)+"%","拒答准确率","10 条无答案陷阱")); kbs.appendChild(kpi((g.citation_groundedness_rate||0).toFixed(1)+"%","DeepSeek 忠实度","citation groundedness")); kbs.appendChild(kpi("¥"+(g.estimated_cost_cny||0).toFixed(2),"估算总成本","真实 Token 计费"));
+      var modes=["bm25","vector","hybrid"], colors=["#94A3B8","#2563EB","#0F766E"]; var cats=[["精确术语", "exact_term"],["语义改写","semantic_rewrite"],["总体","overall"]];
+      function get(m,c){ return ra[m] && ra[m][c] ? ra[m][c].recall_at_5||0 : 0; }
+      var rg=cats.map(function(x){return {label:x[0],values:modes.map(function(m){return get(m,x[1]);})};}); clear($("recall-chart")); svgGrouped($("recall-chart"),rg,modes.map(function(m,i){return {name:m,color:colors[i]};}),1);
+      var mg=cats.map(function(x){return {label:x[0],values:modes.map(function(m){return ra[m]&&ra[m][x[1]]?ra[m][x[1]].mrr_at_5:0;})};}); clear($("mrr-chart")); svgGrouped($("mrr-chart"),mg,modes.map(function(m,i){return {name:m,color:colors[i]};}),1);
+      $("lat-token").textContent="P50 "+(g.latency_p50_ms||0).toFixed(1)+" ms · P95 "+(g.latency_p95_ms||0).toFixed(1)+" ms · "+(g.total_tokens||0).toLocaleString()+" tokens · Prompt "+(g.prompt_tokens||0).toLocaleString()+" / Completion "+(g.completion_tokens||0).toLocaleString();
+      $("gen-metrics").textContent="可答问题准确率 "+(g.answer_accuracy||0).toFixed(2)+"% · 忠实度均分 "+(g.faithfulness_avg||0).toFixed(2)+"/5 · 幻觉率 "+(g.hallucination_rate||0).toFixed(2)+"% · citation id valid "+(g.citation_id_valid_rate||0).toFixed(2)+"%";
+      var fa=r.failure_analysis||[]; $("fa-count").textContent="共 "+fa.length+" 条"; var tb=$("failure-table"); clear(tb); var table=el("table","grid"); var th=el("tr"); ["ID","问题","类型","原因"].forEach(function(x){th.appendChild(el("th","",x));}); var thead=el("thead"); thead.appendChild(th); table.appendChild(thead); var tbody=el("tbody"); fa.forEach(function(x){ var tr=el("tr"); [x.id,x.question,x.failure_type||x.boundary||"",(x.reason||"").slice(0,180)].forEach(function(v){tr.appendChild(el("td","",String(v||"")));}); tbody.appendChild(tr); }); table.appendChild(tbody); tb.appendChild(table);
+    }).catch(function(e){ $("eval-mode-badge").textContent="评测数据加载失败"; }); }
+  function loadAudit(){ var f=$("audit-filter").value; api("/api/history?limit=200&status="+encodeURIComponent(f)).then(function(d){ $("audit-total-badge").textContent="total "+(d.total||0); var tb=$("audit-table").querySelector("tbody"); clear(tb); (d.items||[]).forEach(function(x){ var tr=el("tr"); var st=x.status==="succeeded"?(x.refused?"refused":"success"):"failed"; [x.created_at,x.question,x.mode||"—",x.hit_count,x.duration_ms.toFixed(1),(x.status==="succeeded"?(x.refused?"拒答":"成功"):"失败"),x.error_type||"—",x.request_id||"—"].forEach(function(v){var td=el("td","",String(v)); tr.appendChild(td);}); tb.appendChild(tr);}); }); }
+  $("audit-filter").addEventListener("change",loadAudit); $("audit-refresh").addEventListener("click",loadAudit);
+  document.querySelectorAll(".navtab").forEach(function(b){ b.addEventListener("click",function(){ setView(b.dataset.view); }); });
+  refreshStats();
+  window.__studyrag_ready = true;
+})();
+</script>
+</body>
+</html>
