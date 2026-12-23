@@ -11,3 +11,4 @@ runtime_data/
 *.db
 .dsh-pyenv/
 PROMPT_FOR_DEEPSEEK.txt
+SPEC_COMMERCIAL_UPGRADE.md
