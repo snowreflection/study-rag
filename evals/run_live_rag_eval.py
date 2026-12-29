@@ -7,6 +7,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -146,7 +147,12 @@ def _parse_judge(raw: str) -> dict[str, Any]:
         i, j = text.find("{"), text.rfind("}")
         try: obj = json.loads(text[i:j+1]) if i >= 0 and j > i else {}
         except Exception: obj = {}
-    if not isinstance(obj, dict): obj = {}
+    if not isinstance(obj, dict) or any(type(obj.get(key)) is not bool for key in ("answer_correct", "citation_grounded", "hallucination")):
+        raise ValueError("judge response missing required boolean fields")
+    if type(obj.get("faithfulness")) is not int or not 1 <= obj["faithfulness"] <= 5:
+        raise ValueError("judge response missing valid faithfulness rating")
+    if not isinstance(obj.get("error_category"), str) or not isinstance(obj.get("reason"), str):
+        raise ValueError("judge response missing required text fields")
     return {
         "answer_correct": bool(obj.get("answer_correct", False)),
         "citation_grounded": bool(obj.get("citation_grounded", False)),
@@ -162,13 +168,35 @@ def is_refusal(text: str) -> bool:
     return ("根据现有资料无法回答" in low) or ("无法回答" in low) or ("无法提供" in low) or ("没有足够" in low) or ("资料不足" in low)
 
 
-def _load_cache() -> dict[str, dict]:
+def _cache_fingerprint(bench, chunks, predictions, workers):
+    # Reuse only the same benchmark, source evidence, retrieval predictions,
+    # generation/judge prompt implementation, configured endpoint/model and workers.
+    # A vendor's unpinned model may still evolve under the same model ID.
+    digest = hashlib.sha256(Path(__file__).read_bytes())
+    digest.update((ROOT / "app" / "generation" / "prompts.py").read_bytes())
+    payload = {
+        "benchmark": bench,
+        "chunks": [(c.chunk_id, c.source, c.position, c.content) for c in chunks],
+        "predictions": predictions,
+        "model": os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
+        "base_url": os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+        "workers": workers,
+    }
+    digest.update(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _load_cache(fingerprint: str) -> dict[str, dict]:
     out = {}
     if CACHE_PATH.exists():
         for line in CACHE_PATH.read_text(encoding="utf-8").splitlines():
             if line.strip():
-                try: out[json.loads(line)["id"]] = json.loads(line)
-                except Exception: pass
+                try:
+                    record = json.loads(line)
+                    if record.get("fingerprint") == fingerprint:
+                        out[record["id"]] = record
+                except (AttributeError, KeyError, ValueError):
+                    pass
     return out
 
 
@@ -199,7 +227,8 @@ def run(limit: int | None, output: Path, md_output: Path | None, workers: int = 
     pred_by_mode = {m: {c["id"]: _retrieve(m, c["question"], qmap[c["id"]], vector_index, bm25_index, hybrid_index) for c in bench} for m in ("bm25", "vector", "hybrid")}
     retrieval = _retrieval_summary(bench, pred_by_mode) if limit is None else None
 
-    cache = _load_cache()
+    fingerprint = _cache_fingerprint(bench, chunks, pred_by_mode, workers)
+    cache = _load_cache(fingerprint)
     todo = [c for c in bench if c["id"] not in cache or "answer" not in cache[c["id"]]]
     def gen_one(case):
         t0 = time.perf_counter()
@@ -211,7 +240,9 @@ def run(limit: int | None, output: Path, md_output: Path | None, workers: int = 
         msgs = [{"role": "system", "content": "你是 StudyRAG Studio 的严谨知识库问答助手，只依据给定证据回答。"}, {"role": "user", "content": prompt}]
         try:
             answer, usage, _ = _post_chat(msgs, max_tokens=500)
-            return case["id"], {"id": case["id"], "answer": answer, "usage": usage, "latency_ms": round((time.perf_counter()-t0)*1000, 1)}
+            if not answer.strip():
+                raise ValueError("empty generation response")
+            return case["id"], {"id": case["id"], "fingerprint": fingerprint, "answer": answer, "usage": usage, "latency_ms": round((time.perf_counter()-t0)*1000, 1)}
         except Exception as exc:
             return case["id"], {"id": case["id"], "error": f"{type(exc).__name__}: {exc}"}
     if todo:
@@ -221,6 +252,11 @@ def run(limit: int | None, output: Path, md_output: Path | None, workers: int = 
                     cache[cid] = rec; _append_cache(rec)
                 else:
                     print("generation error", cid, rec.get("error"), file=sys.stderr)
+
+    missing_generation = [c["id"] for c in bench if not cache.get(c["id"], {}).get("answer")]
+    if missing_generation:
+        print("Incomplete generation; no report written:", missing_generation, file=sys.stderr)
+        return 3
 
     # judge phase uses cached/generated answers
     jtodo = [c for c in bench if not cache.get(c["id"], {}).get("judge")]
@@ -240,6 +276,11 @@ def run(limit: int | None, output: Path, md_output: Path | None, workers: int = 
             for cid, judge, usage in ex.map(judge_one, jtodo):
                 if judge is not None:
                     rec = cache[cid]; rec["judge"] = judge; rec["judge_usage"] = usage; rec["judge_latency_ms"] = 0.0; _append_cache(rec)
+
+    missing_judge = [c["id"] for c in bench if not cache.get(c["id"], {}).get("judge")]
+    if missing_judge:
+        print("Incomplete judge results; no report written:", missing_judge, file=sys.stderr)
+        return 3
 
     # assemble per-case details + evaluation metrics
     from app.generation.pipeline import QueryPipelineError, _extract_citations
@@ -325,7 +366,7 @@ def run(limit: int | None, output: Path, md_output: Path | None, workers: int = 
         "generation_model": os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
         "valid_samples": len(bench),
         "sample_size": len(bench),
-        "settings": {"top_k": TOP_K, "vector_weight": VECTOR_WEIGHT, "candidate_k": CANDIDATE_K, "limit": limit},
+        "settings": {"top_k": TOP_K, "vector_weight": VECTOR_WEIGHT, "candidate_k": CANDIDATE_K, "limit": limit, "workers": workers, "cache_fingerprint": fingerprint, "latency_scope": "prompt_and_generation_only; excludes precomputed embedding/retrieval, HTTP service and judge"},
         "retrieval_ablation": retrieval if retrieval is not None else None,
         "generation_eval": {
             "total_questions": len(details), "answerable_total": len(ans), "unanswerable_total": len(unan),
@@ -372,8 +413,8 @@ def render_markdown(r: dict) -> str:
         s = (ra.get(cfg) or {}).get("semantic_rewrite", {})
         lines.append(f"| {cfg} | {e.get('recall_at_5',0):.4f} | {s.get('recall_at_5',0):.4f} | {c.get('recall_at_5',0):.4f} | {c.get('mrr_at_5',0):.4f} |")
     g = r.get("generation_eval", {})
-    lines += ["", "## 2. DeepSeek Live 端到端生成与引用评测", "", "| 指标 | 值 |", "|---|---:|"]
-    for k, v in [("可答问题回答准确率", f"{g.get('answer_accuracy',0):.2f}%"), ("无答案陷阱拒答准确率", f"{g.get('refusal_accuracy',0):.2f}%"), ("citation groundedness", f"{g.get('citation_groundedness_rate',0):.2f}%"), ("citation id valid rate", f"{g.get('citation_id_valid_rate',0):.2f}%"), ("faithfulness avg", f"{g.get('faithfulness_avg',0):.2f} / 5"), ("hallucination rate", f"{g.get('hallucination_rate',0):.2f}%"), ("P50 / P95 latency ms", f"{g.get('latency_p50_ms',0):.1f} / {g.get('latency_p95_ms',0):.1f}"), ("total tokens", f"{g.get('total_tokens',0):,}"), ("estimated cost CNY", f"¥{g.get('estimated_cost_cny',0):.4f}")]:
+    lines += ["", "## 2. DeepSeek Live 生成与引用评测", "", "| 指标 | 值 |", "|---|---:|"]
+    for k, v in [("可答问题回答准确率", f"{g.get('answer_accuracy',0):.2f}%"), ("无答案陷阱拒答准确率", f"{g.get('refusal_accuracy',0):.2f}%"), ("citation groundedness", f"{g.get('citation_groundedness_rate',0):.2f}%"), ("citation id valid rate", f"{g.get('citation_id_valid_rate',0):.2f}%"), ("faithfulness avg", f"{g.get('faithfulness_avg',0):.2f} / 5"), ("hallucination rate", f"{g.get('hallucination_rate',0):.2f}%"), ("生成阶段 P50 / P95 latency ms", f"{g.get('latency_p50_ms',0):.1f} / {g.get('latency_p95_ms',0):.1f}"), ("total tokens", f"{g.get('total_tokens',0):,}"), ("estimated cost CNY", f"¥{g.get('estimated_cost_cny',0):.4f}")]:
         lines.append(f"| {k} | {v} |")
     lines += ["", "## 3. 真实失败 / 边界案例（>=5）", ""]
     for f in (r.get("failure_cases") or [])[:12]:

@@ -385,3 +385,198 @@ def test_evals_latest_endpoint_returns_json(client):
     body = r.json()
     if body.get("available"):
         assert "eval_mode" in body or "metrics" in body
+
+def test_upload_related_write_failure_rolls_back_all_tables(tmp_path):
+    import sqlite3
+    from app.service import ProductionService, ProductionServiceError
+
+    svc = ProductionService(tmp_path, HashingEmbedding(), FakeLLM(default_response="OK [来源1]"))
+    original = svc.upload_document("a.txt", "alpha source")
+    with sqlite3.connect(svc.db_path) as conn:
+        conn.execute("CREATE TRIGGER fail_vector BEFORE INSERT ON chunk_vectors "
+                     "BEGIN SELECT RAISE(ABORT, 'injected vector failure'); END")
+    with pytest.raises(ProductionServiceError, match="document could not be persisted"):
+        svc.upload_document("b.txt", "beta source")
+    # The previous index remains usable, and no new document escaped rollback.
+    with sqlite3.connect(svc.db_path) as conn:
+        for table in ("documents", "chunks", "chunk_vectors", "production_document_meta"):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 1
+        conn.execute("DROP TRIGGER fail_vector")
+    assert svc._vector_index.chunks[0].document_id == original["document_id"]
+    assert svc.upload_document("b.txt", "beta source")["status"] == "indexed"
+
+
+def test_failed_candidate_index_leaves_existing_document_usable(tmp_path):
+    from app.service import ProductionService, ProductionServiceError
+
+    class BrokenEmbedding(HashingEmbedding):
+        broken = False
+
+        def embed(self, texts):
+            if self.broken:
+                return [[float("nan")] * self.dimension for _ in texts]
+            return super().embed(texts)
+
+    provider = BrokenEmbedding()
+    svc = ProductionService(tmp_path, provider, FakeLLM(default_response="OK [来源1]"))
+    svc.upload_document("a.txt", "alpha source")
+    provider.broken = True
+    with pytest.raises(ProductionServiceError, match="document index could not be built"):
+        svc.upload_document("bad.txt", "unindexable source")
+    assert len(svc.list_documents()) == 1
+    assert svc._vector_index.count == 1
+
+
+def test_failed_faiss_cache_refresh_recovers_on_restart(tmp_path, monkeypatch):
+    import app.service as mod
+    from app.persistence.indexes import FaissPersistenceError
+
+    provider = CountingEmbedding()
+    svc = mod.ProductionService(tmp_path, provider, FakeLLM(default_response="OK [来源1]"))
+    svc.upload_document("a.txt", "alpha")
+    original_save = mod.save_faiss_index
+
+    def fail_save(*args, **kwargs):
+        raise FaissPersistenceError("injected cache write failure")
+
+    monkeypatch.setattr(mod, "save_faiss_index", fail_save)
+    added = svc.upload_document("b.txt", "beta unique term")
+    assert added["status"] == "indexed"
+    assert svc._vector_index.count == 2
+    calls_before = provider.calls
+    monkeypatch.setattr(mod, "save_faiss_index", original_save)
+    restarted = mod.ProductionService(tmp_path, provider, FakeLLM(default_response="OK [来源1]"))
+    assert provider.calls == calls_before  # recover from committed vectors, not model
+    assert restarted._vector_index.count == 2
+    assert restarted.faiss_path.is_file()
+    results, _, _ = restarted._search("beta unique term", "vector", 1, 1)
+    assert results[0].chunk.document_id == added["document_id"]
+
+
+def test_restart_recovers_legacy_document_with_missing_vector_and_old_cache(tmp_path):
+    from app.service import ProductionService
+    from app.ingestion.chunking import split_document
+    from app.ingestion.models import Document
+    from app.persistence.documents import save_document
+
+    provider = CountingEmbedding()
+    svc = ProductionService(tmp_path, provider, FakeLLM(default_response="OK [来源1]"))
+    svc.upload_document("a.txt", "alpha")
+    # Reproduce the old crash window: documents/chunks committed, vectors absent,
+    # while a previously valid FAISS cache still refers only to the first document.
+    doc = Document(document_id="legacy-beta", source="b.txt", content="beta term", title="b")
+    conn = svc._conn()
+    try:
+        save_document(conn, doc, split_document(doc, 500, 50))
+    finally:
+        conn.close()
+    calls_before = provider.embedded_texts
+    restarted = ProductionService(tmp_path, provider, FakeLLM(default_response="OK [来源1]"))
+    assert provider.embedded_texts == calls_before + 1
+    assert restarted._vector_index.count == 2
+    results, _, _ = restarted._search("beta term", "vector", 1, 1)
+    assert results[0].chunk.document_id == "legacy-beta"
+
+
+def test_embedding_backend_switch_reembeds_even_with_same_dimension(tmp_path):
+    from app.service import ProductionService
+
+    class DifferentEmbedding(CountingEmbedding):
+        backend_name = "different_backend_same_dimension"
+
+    svc = ProductionService(tmp_path, CountingEmbedding(), FakeLLM(default_response="OK [来源1]"))
+    svc.upload_document("a.txt", "alpha")
+    provider = DifferentEmbedding()
+    restarted = ProductionService(tmp_path, provider, FakeLLM(default_response="OK [来源1]"))
+    assert provider.embedded_texts == 1
+    assert restarted.stats()["embedding_backend"] == provider.backend_name
+    conn = restarted._conn()
+    try:
+        assert conn.execute("SELECT backend FROM production_embedding_state").fetchone()[0] == provider.backend_name
+    finally:
+        conn.close()
+    provider2 = DifferentEmbedding()
+    ProductionService(tmp_path, provider2, FakeLLM(default_response="OK [来源1]"))
+    assert provider2.embedded_texts == 0
+
+
+def test_embedding_modes_are_explicit_and_strict(monkeypatch):
+    import app.retrieval.local_embedding as local
+    from app.service import LazyAutoEmbedding
+
+    monkeypatch.delenv("STUDYRAG_MODEL_CACHE", raising=False)
+    monkeypatch.setenv("STUDYRAG_EMBEDDING_BACKEND", "auto")
+    assert LazyAutoEmbedding().backend_label() == HashingEmbedding.backend_name
+
+    class DummyLocal(HashingEmbedding):
+        def __init__(self, *, cache_folder):
+            assert cache_folder == "model-cache"
+
+    monkeypatch.setenv("STUDYRAG_MODEL_CACHE", "model-cache")
+    monkeypatch.setattr(local, "LocalChineseEmbedding", DummyLocal)
+    assert LazyAutoEmbedding().backend_label() == "local_bge_small_zh_v1.5"
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(local, "LocalChineseEmbedding", fail)
+    assert LazyAutoEmbedding().backend_label() == HashingEmbedding.backend_name
+    monkeypatch.setenv("STUDYRAG_EMBEDDING_BACKEND", "local")
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        LazyAutoEmbedding().backend_label()
+    monkeypatch.delenv("STUDYRAG_MODEL_CACHE")
+    with pytest.raises(ValueError, match="requires STUDYRAG_MODEL_CACHE"):
+        LazyAutoEmbedding().backend_label()
+
+
+def test_source_deletion_is_not_blocked_by_generation_and_rejects_stale_answer(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from app.service import ProductionService, ProductionServiceError
+
+    entered, release = Event(), Event()
+
+    class BlockingLLM:
+        def generate(self, prompt):
+            entered.set()
+            if not release.wait(10):
+                raise RuntimeError("test generation timeout")
+            return "alpha [来源1]"
+
+    svc = ProductionService(tmp_path, HashingEmbedding(), BlockingLLM())
+    doc = svc.upload_document("a.txt", "alpha")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        question = pool.submit(svc.query_hybrid, "alpha", "vector", 1.0, 1, -1.0)
+        try:
+            assert entered.wait(5)
+            deletion = pool.submit(svc.delete_document, doc["document_id"])
+            assert deletion.result(timeout=5)["deleted"] == doc["document_id"]
+        finally:
+            release.set()
+        with pytest.raises(ProductionServiceError) as caught:
+            question.result(timeout=5)
+        assert caught.value.status_code == 409
+        assert caught.value.code == "corpus_changed"
+    assert svc.list_history()["total"] == 0
+
+
+def test_live_eval_cache_does_not_reuse_other_configuration(tmp_path, monkeypatch):
+    from evals import run_live_rag_eval as ev
+
+    monkeypatch.setattr(ev, "CACHE_PATH", tmp_path / "cache.jsonl")
+    ev._append_cache({"id": "RQ-test", "answer": "legacy"})
+    ev._append_cache({"id": "RQ-test", "fingerprint": "old", "answer": "old"})
+    ev._append_cache({"id": "RQ-test", "fingerprint": "new", "answer": "new"})
+    assert ev._load_cache("new")["RQ-test"]["answer"] == "new"
+    assert ev._load_cache("unknown") == {}
+
+
+def test_live_eval_malformed_judge_is_not_a_clean_hallucination_result():
+    from evals import run_live_rag_eval as ev
+
+    with pytest.raises(ValueError):
+        ev._parse_judge("not json")
+    with pytest.raises(ValueError):
+        ev._parse_judge('{"answer_correct":"false","citation_grounded":true,"faithfulness":5,"hallucination":false}')
+    result = ev._parse_judge('{"answer_correct":true,"citation_grounded":true,"faithfulness":5,"hallucination":false,"error_category":"none","reason":"ok"}')
+    assert result["hallucination"] is False

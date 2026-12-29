@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from fastapi import File, Form, Query, Request, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.api.errors import ApiError
 from app.api.production_models import (
@@ -65,7 +66,7 @@ def register_production_routes(app) -> None:
         if not content.strip():
             raise ApiError(status_code=400, code="empty_document", message="document is empty")
         try:
-            result = service(request).upload_document(name, content, chunk_size=chunk_size, overlap=overlap)
+            result = await run_in_threadpool(service(request).upload_document, name, content, chunk_size=chunk_size, overlap=overlap)
         except ProductionServiceError as exc:
             raise _map_error(exc)
         request.app.state.index = service(request)._vector_index

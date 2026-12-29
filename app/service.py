@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -47,6 +48,7 @@ DEFAULT_STORAGE_DIR = ROOT / "runtime_data"
 DEFAULT_CORPUS_DIR = ROOT / "corpus"
 INDEX_ID = "production-main"
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+logger = logging.getLogger(__name__)
 
 
 class ProductionServiceError(Exception):
@@ -95,18 +97,20 @@ class LazyAutoEmbedding:
             return self._inner
         mode = os.getenv("STUDYRAG_EMBEDDING_BACKEND", "auto").strip().lower()
         cache = os.getenv("STUDYRAG_MODEL_CACHE", "").strip()
-        if mode == "hash":
-            self._inner = HashingEmbedding()
-            return self._inner
-        if mode == "local" and cache:
+        if mode not in ("auto", "local", "hash"):
+            raise ValueError("STUDYRAG_EMBEDDING_BACKEND must be auto, local or hash")
+        if mode == "local" and not cache:
+            raise ValueError("local embedding requires STUDYRAG_MODEL_CACHE")
+        if mode in ("local", "auto") and cache:
             try:
                 from app.retrieval.local_embedding import LocalChineseEmbedding
                 self._inner = LocalChineseEmbedding(cache_folder=cache)
                 self._inner.backend_name = "local_bge_small_zh_v1.5"
                 return self._inner
             except Exception:
-                self._inner = HashingEmbedding()
-                return self._inner
+                if mode == "local":
+                    raise
+                logger.warning("local embedding unavailable; auto mode selected hash fallback")
         self._inner = HashingEmbedding()
         return self._inner
 
@@ -207,6 +211,10 @@ def _ensure_extension_tables(conn: sqlite3.Connection) -> None:
             vector TEXT NOT NULL,
             FOREIGN KEY (chunk_id) REFERENCES chunks(chunk_id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS production_embedding_state (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            backend TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS production_query_meta (
             query_id TEXT PRIMARY KEY,
             mode TEXT,
@@ -295,23 +303,44 @@ class ProductionService:
             conn = self._conn()
             try:
                 _ensure_extension_tables(conn)
-                self._chunks = _chunks_from_conn(conn)
-                if not self._chunks:
-                    self._vector_index = None
-                    self._bm25 = None
+                chunks = _chunks_from_conn(conn)
+                if not chunks:
+                    self._chunks, self._vector_index, self._bm25 = [], None, None
                     return
+                backend = self.embedding_backend_label()
+                state = conn.execute(
+                    "SELECT backend FROM production_embedding_state WHERE singleton = 1"
+                ).fetchone()
+                # A legacy database has no trustworthy embedding identity.
+                # Re-embed once rather than silently mixing incompatible vectors.
+                same_backend = state is not None and state["backend"] == backend
+                vm = self._vector_map(conn) if same_backend else {}
+                complete = set(vm) == {c.chunk_id for c in chunks}
                 loaded = None
-                try:
-                    persisted = load_faiss_index(conn, INDEX_ID)
-                    if persisted is not None:
-                        loaded = persisted.index
-                except Exception:
-                    loaded = None
+                if complete:
+                    try:
+                        persisted = load_faiss_index(conn, INDEX_ID)
+                        if persisted is not None:
+                            index = persisted.index
+                            if tuple(c.chunk_id for c in index.chunks) == tuple(c.chunk_id for c in chunks):
+                                loaded = index
+                    except (OSError, FaissPersistenceError, sqlite3.Error):
+                        pass
                 if loaded is None:
-                    self._rebuild_vector_index(conn)
+                    missing = [c for c in chunks if c.chunk_id not in vm]
+                    if missing:
+                        vm.update(self._embed_chunks(missing))
+                    index = FaissChunkIndex(chunks, [vm[c.chunk_id] for c in chunks])
+                    # Persist source-of-truth vectors + identity and discard any
+                    # stale FAISS metadata atomically before refreshing the cache.
+                    with conn:
+                        self._save_vector_map(conn, vm)
+                        self._set_embedding_backend(conn, backend)
+                        self._invalidate_faiss(conn)
+                    self._chunks, self._vector_index, self._bm25 = chunks, index, BM25ChunkIndex(chunks)
+                    self._persist_faiss_cache(conn)
                 else:
-                    self._vector_index = loaded
-                self._bm25 = BM25ChunkIndex(self._chunks)
+                    self._chunks, self._vector_index, self._bm25 = chunks, loaded, BM25ChunkIndex(chunks)
             finally:
                 conn.close()
 
@@ -323,38 +352,47 @@ class ProductionService:
                 v = json.loads(r["vector"])
                 if isinstance(v, list) and v:
                     out[r["chunk_id"]] = [float(x) for x in v]
-            except Exception:
+            except (TypeError, ValueError):
                 continue
         return out
 
     def _save_vector_map(self, conn: sqlite3.Connection, pairs: dict[str, list[float]]) -> None:
+        # Transaction ownership belongs to the caller.
         for cid, vec in pairs.items():
             conn.execute("INSERT OR REPLACE INTO chunk_vectors (chunk_id, vector) VALUES (?, ?)", (cid, json.dumps(vec)))
-        conn.commit()
 
-    def _rebuild_vector_index(self, conn: sqlite3.Connection) -> FaissChunkIndex:
-        chunks = self._chunks
-        if not chunks:
-            self._vector_index = None
-            return None
-        vm = self._vector_map(conn)
-        missing = [c for c in chunks if c.chunk_id not in vm]
-        if missing:
-            vectors = self.embedding_provider.embed([c.content for c in missing])
-            self._save_vector_map(conn, {c.chunk_id: vectors[i] for i, c in enumerate(missing)})
-            vm.update({c.chunk_id: vectors[i] for i, c in enumerate(missing)})
-        vecs = [vm[c.chunk_id] for c in chunks]
-        index = FaissChunkIndex(chunks, vecs)
+    def _embed_chunks(self, chunks: Sequence[Chunk]) -> dict[str, list[float]]:
+        vectors = self.embedding_provider.embed([c.content for c in chunks])
+        if len(vectors) != len(chunks):
+            raise ProductionServiceError(500, "embedding_count_mismatch", "embedding count mismatch")
+        return {c.chunk_id: vectors[i] for i, c in enumerate(chunks)}
+
+    def _set_embedding_backend(self, conn: sqlite3.Connection, backend: str) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO production_embedding_state (singleton, backend) VALUES (1, ?)", (backend,)
+        )
+
+    def _invalidate_faiss(self, conn: sqlite3.Connection) -> None:
         conn.execute("DELETE FROM faiss_indexes WHERE index_id = ?", (INDEX_ID,))
-        conn.commit()
+
+    def _persist_faiss_cache(self, conn: sqlite3.Connection) -> None:
+        # SQLite is authoritative. Cache failures must not undo a committed
+        # document or leave the process searching a stale in-memory index.
         try:
-            if self.faiss_path.exists():
-                self.faiss_path.unlink()
-        except OSError:
-            pass
-        save_faiss_index(conn, INDEX_ID, index, self.faiss_path)
-        self._vector_index = index
-        return index
+            self.faiss_path.unlink(missing_ok=True)
+            self.faiss_path.with_name(f".{self.faiss_path.name}.{INDEX_ID}.tmp").unlink(missing_ok=True)
+            if self._vector_index is not None:
+                save_faiss_index(conn, INDEX_ID, self._vector_index, self.faiss_path)
+        except (OSError, FaissPersistenceError, sqlite3.Error):
+            conn.rollback()
+            logger.warning("FAISS cache refresh failed; SQLite data is intact and the index will be rebuilt on restart")
+
+    def _build_indexes(self, conn: sqlite3.Connection):
+        chunks = _chunks_from_conn(conn)
+        if not chunks:
+            return chunks, None, None
+        vm = self._vector_map(conn)
+        return chunks, FaissChunkIndex(chunks, [vm[c.chunk_id] for c in chunks]), BM25ChunkIndex(chunks)
 
     # ------------------------- stats/docs -------------------------
     def stats(self) -> dict[str, Any]:
@@ -422,20 +460,37 @@ class ProductionService:
                     raise ProductionServiceError(422, "invalid_chunk_params", str(e))
                 if not chunks:
                     raise ProductionServiceError(422, "empty_document", "document has no usable content")
-                # Embedding is deliberately called only after the duplicate check.
-                vectors = self.embedding_provider.embed([c.content for c in chunks])
-                if len(vectors) != len(chunks):
-                    raise ProductionServiceError(500, "embedding_count_mismatch", "embedding count mismatch")
+                # Embed only after the duplicate check. Validate the candidate
+                # indexes before commit so a failed build cannot half-index a document.
+                pairs = self._embed_chunks(chunks)
+                candidate = None
+
+                def stage_related_writes(transaction: sqlite3.Connection) -> None:
+                    nonlocal candidate
+                    transaction.execute(
+                        "INSERT INTO production_document_meta (document_id, chunk_size, overlap) VALUES (?, ?, ?)",
+                        (document_id, chunk_size, overlap),
+                    )
+                    self._save_vector_map(transaction, pairs)
+                    self._set_embedding_backend(transaction, self.embedding_backend_label())
+                    candidate = self._build_indexes(transaction)
+                    self._invalidate_faiss(transaction)
+
                 try:
-                    save_document(conn, document, chunks)
+                    save_document(conn, document, chunks, before_commit=stage_related_writes)
                 except DocumentPersistenceError as e:
-                    raise ProductionServiceError(409, "document_conflict", str(e))
-                conn.execute("INSERT OR REPLACE INTO production_document_meta (document_id, chunk_size, overlap) VALUES (?, ?, ?)", (document_id, chunk_size, overlap))
-                self._save_vector_map(conn, {c.chunk_id: vectors[i] for i, c in enumerate(chunks)})
-                conn.commit()
-                self._chunks = _chunks_from_conn(conn)
-                self._rebuild_vector_index(conn)
-                self._bm25 = BM25ChunkIndex(self._chunks)
+                    if e.__cause__ is None:
+                        raise ProductionServiceError(409, "document_conflict", str(e)) from e
+                    raise ProductionServiceError(500, "document_persistence_failed", "document could not be persisted") from e
+                except (FaissIndexError, BM25IndexError, KeyError) as e:
+                    raise ProductionServiceError(500, "index_build_failed", "document index could not be built") from e
+                # A process stop here is recoverable: cache metadata was deleted
+                # in the transaction; startup rebuilds from persisted vectors.
+                if candidate is None:
+                    self._reload_state()
+                else:
+                    self._chunks, self._vector_index, self._bm25 = candidate
+                    self._persist_faiss_cache(conn)
                 count = len(chunks)
                 return {"document_id": document_id, "source": source, "title": document.title, "chunk_count": count, "status": "indexed", "duration_ms": round((time.perf_counter() - started) * 1000, 2), "message": "已自动切分、向量化并写入 SQLite + FAISS + BM25"}
             finally:
@@ -448,28 +503,15 @@ class ProductionService:
                 exists = conn.execute("SELECT 1 FROM documents WHERE document_id = ?", (document_id,)).fetchone()
                 if not exists:
                     raise ProductionServiceError(404, "document_not_found", "document not found")
-                chunk_ids = [r["chunk_id"] for r in conn.execute("SELECT chunk_id FROM chunks WHERE document_id = ?", (document_id,)).fetchall()]
-                if chunk_ids:
-                    qmarks = ",".join("?" for _ in chunk_ids)
-                    conn.execute(f"DELETE FROM query_hits WHERE chunk_id IN ({qmarks})", chunk_ids)
-                conn.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
-                conn.commit()
-                self._chunks = _chunks_from_conn(conn)
-                if self._chunks:
-                    try:
-                        self._rebuild_vector_index(conn)
-                    except Exception:
-                        self._vector_index = None
-                    self._bm25 = BM25ChunkIndex(self._chunks)
-                else:
-                    self._vector_index = None
-                    self._bm25 = None
-                    conn.execute("DELETE FROM faiss_indexes WHERE index_id = ?", (INDEX_ID,))
-                    conn.commit()
-                    try:
-                        self.faiss_path.unlink(missing_ok=True)
-                    except Exception:
-                        pass
+                with conn:
+                    chunk_ids = [r["chunk_id"] for r in conn.execute("SELECT chunk_id FROM chunks WHERE document_id = ?", (document_id,)).fetchall()]
+                    if chunk_ids:
+                        conn.execute("DELETE FROM query_hits WHERE chunk_id IN (SELECT chunk_id FROM chunks WHERE document_id = ?)", (document_id,))
+                    conn.execute("DELETE FROM documents WHERE document_id = ?", (document_id,))
+                    candidate = self._build_indexes(conn)
+                    self._invalidate_faiss(conn)
+                self._chunks, self._vector_index, self._bm25 = candidate
+                self._persist_faiss_cache(conn)
                 return {"deleted": document_id, "stats": self.stats()}
             finally:
                 conn.close()
@@ -518,28 +560,44 @@ class ProductionService:
     def query_hybrid(self, question: str, mode: str, vector_weight: float, top_k: int, min_score: float, request_id: str = "") -> dict[str, Any]:
         started = time.perf_counter()
         query_id = "q-" + uuid.uuid4().hex
+        # The retrieved chunks are a snapshot. Do not hold the index lock
+        # (or a DB connection) across a slow external generation call.
+        with self._lock:
+            results, vscore, bscore = self._search(question, mode, top_k, vector_weight)
+        qualified = [r for r in results if r.score >= min_score]
+        if not qualified:
+            answer = Answer(text=_REFUSAL_TEXT, retrieval_results=results, citations=[], refused=True, duration_ms=round((time.perf_counter() - started) * 1000, 2))
+        else:
+            prompt = build_grounded_prompt(question, [r.chunk for r in qualified])
+            try:
+                answer_text = self.llm_provider.generate(prompt)
+                answer = _build_generated_answer(answer_text, results, qualified, started)
+            except Exception as exc:
+                with self._lock:
+                    conn = self._conn()
+                    try:
+                        # If a source was removed during generation, do not write
+                        # audit hits referring to its deleted chunk IDs.
+                        live_results = results if self._hits_still_exist(conn, results) else []
+                        self._record_failure(conn, query_id, question, mode, vector_weight, top_k, request_id, live_results, (time.perf_counter() - started) * 1000, exc)
+                    finally:
+                        conn.close()
+                raise
         with self._lock:
             conn = self._conn()
             try:
-                results, vscore, bscore = self._search(question, mode, top_k, vector_weight)
-                qualified = [r for r in results if r.score >= min_score]
-                answer: Answer | None = None
-                if not qualified:
-                    answer = Answer(text=_REFUSAL_TEXT, retrieval_results=results, citations=[], refused=True, duration_ms=round((time.perf_counter() - started) * 1000, 2))
-                else:
-                    prompt = build_grounded_prompt(question, [r.chunk for r in qualified])
-                    try:
-                        answer_text = self.llm_provider.generate(prompt)
-                        answer = _build_generated_answer(answer_text, results, qualified, started)
-                    except Exception as exc:
-                        self._record_failure(conn, query_id, question, mode, vector_weight, top_k, request_id, results, (time.perf_counter() - started) * 1000, exc)
-                        raise
+                if not self._hits_still_exist(conn, results):
+                    raise ProductionServiceError(409, "corpus_changed", "source document changed during generation; retry the question")
                 save_query_success(conn, query_id=query_id, question=question, answer=answer)
                 conn.execute("INSERT OR REPLACE INTO production_query_meta (query_id, mode, vector_weight, top_k, request_id, hit_count) VALUES (?, ?, ?, ?, ?, ?)", (query_id, mode, float(vector_weight), top_k, request_id, len(results)))
                 conn.commit()
                 return self._response_from_answer(query_id, request_id, mode, vector_weight, top_k, answer, results, qualified, vscore, bscore)
             finally:
                 conn.close()
+
+    @staticmethod
+    def _hits_still_exist(conn: sqlite3.Connection, results: Sequence[RetrievalResult]) -> bool:
+        return all(conn.execute("SELECT 1 FROM chunks WHERE chunk_id = ?", (r.chunk.chunk_id,)).fetchone() is not None for r in results)
 
     def _record_failure(self, conn: sqlite3.Connection, query_id: str, question: str, mode: str, vector_weight: float, top_k: int, request_id: str, results: list[RetrievalResult], duration_ms: float, exc: Exception) -> None:
         safe = "LLM provider failed" if isinstance(exc, LLMError) else "query pipeline validation failed" if isinstance(exc, QueryPipelineError) else "query execution failed"

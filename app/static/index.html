@@ -96,7 +96,7 @@ footer.note{font-size:10px;color:#94A3B8;padding:8px 20px;text-align:center}
  <div class="kpis" id="eval-kpis"></div>
  <div class="dash-grid"><div class="chartcard"><h3>Recall@5 · 分组柱状图（精确术语 / 语义改写 / 总体）</h3><div class="legend"><span><i class="swatch" style="background:#94A3B8"></i>BM25</span><span><i class="swatch" style="background:#2563EB"></i>Vector</span><span><i class="swatch" style="background:#0F766E"></i>Hybrid</span></div><div id="recall-chart"></div></div>
  <div class="chartcard"><h3>MRR@5 · 分组柱状图</h3><div id="mrr-chart"></div></div></div>
- <div class="dash-grid"><div class="chartcard"><h3>延迟与 Token 消耗</h3><div id="lat-token"></div></div><div class="chartcard"><h3>DeepSeek Live 关键指标</h3><div id="gen-metrics"></div></div></div>
+ <div class="dash-grid"><div class="chartcard"><h3>评测生成阶段延迟与 Token 消耗</h3><div id="lat-token"></div></div><div class="chartcard"><h3>DeepSeek Live 关键指标</h3><div id="gen-metrics"></div></div></div>
  <div class="chartcard"><h3>真实失败 / 边界案例诊断表 <span id="fa-count"></span></h3><div id="failure-table"></div></div>
 </section>
 <section class="view" id="view-audit"><div class="dash-head"><div><h1>SQLite 查询审计日志</h1><p>query_records + query_hits + production_query_meta · 重启后仍可查</p></div><span class="badge ok" id="audit-total-badge">total 0</span></div>
@@ -165,7 +165,7 @@ footer.note{font-size:10px;color:#94A3B8;padding:8px 20px;text-align:center}
     } container.appendChild(svg);
   }
   function loadEval(){ api("/api/evals/latest").then(function(r){ if(!r.available){ $("eval-mode-badge").textContent="尚未生成真实评测报告"; return; } var g=r.generation_eval||{}, ra=(r.retrieval_ablation||{}); $("eval-mode-badge").textContent="eval_mode "+r.eval_mode+" · n="+r.valid_samples;
-      var kbs=$("eval-kpis"); clear(kbs); var tot=r.total_tests||r.total_test_count||"390+"; kbs.appendChild(kpi(String(tot),"总测试数","390+ 全绿")); kbs.appendChild(kpi((ra.hybrid&&ra.hybrid.overall?ra.hybrid.overall.recall_at_5:0).toFixed(3),"Hybrid Recall@5","真实本地 BGE")); kbs.appendChild(kpi((ra.hybrid&&ra.hybrid.overall?ra.hybrid.overall.mrr_at_5:0).toFixed(3),"MRR@5","Hybrid 总体")); kbs.appendChild(kpi((g.refusal_accuracy||0).toFixed(1)+"%","拒答准确率","10 条无答案陷阱")); kbs.appendChild(kpi((g.citation_groundedness_rate||0).toFixed(1)+"%","DeepSeek 忠实度","citation groundedness")); kbs.appendChild(kpi("¥"+(g.estimated_cost_cny||0).toFixed(2),"估算总成本","真实 Token 计费"));
+      var kbs=$("eval-kpis"); clear(kbs); var tot=r.total_tests||r.total_test_count||"未记录"; kbs.appendChild(kpi(String(tot),"历史测试数","历史报告记录")); kbs.appendChild(kpi((ra.hybrid&&ra.hybrid.overall?ra.hybrid.overall.recall_at_5:0).toFixed(3),"Hybrid Recall@5","真实本地 BGE")); kbs.appendChild(kpi((ra.hybrid&&ra.hybrid.overall?ra.hybrid.overall.mrr_at_5:0).toFixed(3),"MRR@5","Hybrid 总体")); kbs.appendChild(kpi((g.refusal_accuracy||0).toFixed(1)+"%","拒答准确率","10 条无答案陷阱")); kbs.appendChild(kpi((g.citation_groundedness_rate||0).toFixed(1)+"%","DeepSeek 忠实度","citation groundedness")); kbs.appendChild(kpi("¥"+(g.estimated_cost_cny||0).toFixed(2),"估算总成本","真实 Token 计费"));
       var modes=["bm25","vector","hybrid"], colors=["#94A3B8","#2563EB","#0F766E"]; var cats=[["精确术语", "exact_term"],["语义改写","semantic_rewrite"],["总体","overall"]];
       function get(m,c){ return ra[m] && ra[m][c] ? ra[m][c].recall_at_5||0 : 0; }
       var rg=cats.map(function(x){return {label:x[0],values:modes.map(function(m){return get(m,x[1]);})};}); clear($("recall-chart")); svgGrouped($("recall-chart"),rg,modes.map(function(m,i){return {name:m,color:colors[i]};}),1);
