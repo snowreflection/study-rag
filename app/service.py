@@ -130,33 +130,47 @@ class OfflineExtractiveLLM:
 
     backend_name = "offline_extractive"
 
+    # Offline extraction cannot infer a paraphrase reliably. Require overlap
+    # beyond generic question words; a relative retrieval rank is not confidence.
+    _QUESTION_WORDS = re.compile(
+        r"请问|为什么|怎么样|是什么|叫什么|怎么|如何|什么|怎样|是否|请解释|请说明|一个|这种"
+    )
+    _EN_STOP = frozenset("a an the is are to of on in and or why how what does do can it".split())
+
     def generate(self, prompt: str) -> str:
-        matches = list(re.finditer(r"\[来源(\d+)\]\s*\n", prompt))
-        if not matches:
+        question_part, separator, evidence = prompt.partition("\n\n证据：\n")
+        if not separator:
             return _REFUSAL_TEXT
-        m = matches[0]
-        block = prompt[m.end():]
-        nxt = block.find("\n\n[来源")
-        if nxt >= 0:
-            block = block[:nxt]
-        ci = block.find("内容：")
-        content = block[ci + 3:].strip() if ci >= 0 else block.strip()
-        qm = re.search(r"问题：\s*\n?(.*?)\n\s*\n?证据：", prompt, re.S)
-        qtext = qm.group(1).strip() if qm else ""
-        qchars = set(ch.lower() for ch in qtext if ch.strip())
-        terms = [w for w in re.findall(r"[a-z0-9_]+", qtext.lower()) if len(w) >= 2]
-        sents = [s.strip() for s in re.split(r"(?<=[。!?！？])|\n+", content) if s.strip()]
-        if sents:
-            def _score(s: str) -> float:
-                low = s.lower()
-                score = sum(12.0 for w in terms if w in low)
-                score += sum(1.0 for ch in qchars if ch in low)
-                qb = [qtext[i:i+2] for i in range(max(0, len(qtext)-1))]
-                score += sum(2.0 for b in qb if b and b in s)
-                return score
-            best = max(sents, key=_score)
-            return f"{best[:300]} [来源{m.group(1)}]"
-        return f"{content[:300]} [来源{m.group(1)}]"
+        question = question_part.rpartition("\n问题：\n")[-1].lower()
+        q_words = {
+            w for w in re.findall(r"[a-z0-9_]+", question)
+            if len(w) >= 2 and w not in self._EN_STOP
+        }
+        runs = re.findall(r"[\u4e00-\u9fff]+", self._QUESTION_WORDS.sub(" ", question))
+        q_pairs = {run[i:i+2] for run in runs for i in range(len(run)-1)}
+        blocks = re.split(r"(?m)^\[来源(\d+)\]\s*\n", evidence)
+        best_score = 0
+        best_answer = _REFUSAL_TEXT
+        for number, block in zip(blocks[1::2], blocks[2::2]):
+            _, has_content, content = block.partition("内容：")
+            if not has_content:
+                continue
+            for sentence in re.split(r"(?<=[。!?！？；;])|\n+", content):
+                sentence = sentence.strip()
+                if not sentence or sentence.startswith("#"):
+                    continue
+                low = sentence.lower()
+                words = q_words.intersection(re.findall(r"[a-z0-9_]+", low))
+                pairs = {pair for pair in q_pairs if pair in low}
+                # One two-character topic by itself (e.g. 幂等) can be a full
+                # query; longer descriptions need corroborating Chinese overlap.
+                if not words and len(pairs) < min(2, max(1, len(q_pairs))):
+                    continue
+                score = 7 * len(words) + 2 * len(pairs)
+                if score > best_score:
+                    best_score = score
+                    best_answer = f"{sentence} [来源{number}]"
+        return best_answer
 
 
 def _backend_label(provider: Any) -> str:

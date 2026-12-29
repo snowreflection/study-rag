@@ -137,22 +137,44 @@ footer.note{font-size:10px;color:#94A3B8;padding:8px 20px;text-align:center}
   $("ask-btn").addEventListener("click",ask);
 
   function appendUser(text){ var t=$("thread"); var w=t.querySelector(".welcome"); if(w) w.remove(); var b=el("div","bubble user"); b.textContent=text; t.appendChild(b); t.scrollTop=t.scrollHeight; }
-  function addCitations(node, text, citations){
-    // text is rendered in sentence order; replace [来源N] / [N] tokens with safe clickable badges.
-    var re=/\[(?:来源)?\s*(\d+)\]/g, last=0, m;
-    while((m=re.exec(text))!==null){ if(m.index>last) node.appendChild(document.createTextNode(text.slice(last,m.index)));
-      var num=Number(m[1]); var btn=el("button","cite","["+num+"]"); btn.type="button"; btn.dataset.marker=String(num); btn.title="点击定位右侧证据 " + num;
-      btn.addEventListener("click",function(ev){ var mm=ev.target.dataset.marker; highlightEvidence(mm); });
-      node.appendChild(btn); last=re.lastIndex; }
+  function addCitations(node, answer){
+    var sourceIds=new Map();
+    (answer.citations||[]).forEach(function(c){
+      (c.markers||[]).forEach(function(n,i){ if(c.chunk_ids && c.chunk_ids[i]) sourceIds.set(Number(n), c.chunk_ids[i]); });
+    });
+    var text=answer.answer, re=/\[(?:来源)?\s*(\d+)\]/g, last=0, m;
+    while((m=re.exec(text))!==null){
+      if(m.index>last) node.appendChild(document.createTextNode(text.slice(last,m.index)));
+      var number=Number(m[1]);
+      if(sourceIds.has(number)){
+        var btn=el("button","cite","["+number+"]"); btn.type="button"; btn.dataset.marker=String(number);
+        btn.title="查看这条回答的证据 "+number;
+        btn.addEventListener("click",function(ev){
+          renderEvidence(answer);
+          highlightEvidence(sourceIds.get(Number(ev.currentTarget.dataset.marker)));
+        });
+        node.appendChild(btn);
+      } else { node.appendChild(document.createTextNode(m[0])); }
+      last=re.lastIndex;
+    }
     if(last<text.length) node.appendChild(document.createTextNode(text.slice(last)));
   }
-  function highlightEvidence(marker){ var cards=document.querySelectorAll("#evidence-list .evidence"); var target=null; for(var i=0;i<cards.length;i++){ if(cards[i].dataset.marker===String(marker)) target=cards[i]; } if(target){ target.classList.add("highlight"); target.scrollIntoView({block:"center",behavior:"smooth"}); setTimeout(function(){ target.classList.remove("highlight"); }, 4000); } }
+  function highlightEvidence(chunkId){
+    var cards=document.querySelectorAll("#evidence-list .evidence");
+    for(var card of cards){
+      if(card.dataset.chunkId===chunkId){
+        card.classList.add("highlight"); card.scrollIntoView({block:"center",behavior:"smooth"});
+        setTimeout(function(target){target.classList.remove("highlight");},4000,card);
+        break;
+      }
+    }
+  }
   function ask(){ var q=$("question-input").value.trim(); if(!q) return; appendUser(q); $("question-input").value=""; var my=++state.doAskSeq; var body={question:q, mode:state.mode, vector_weight:Number($("vector-weight").value), top_k:Number($("topk").value||5), min_score:Number($("minscore").value||0)};
     var loading=el("div","bubble assistant","正在检索证据…"); $("thread").appendChild(loading); $("thread").scrollTop=$("thread").scrollHeight;
     api("/api/query/hybrid",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(res){ if(my!==state.doAskSeq)return; loading.remove(); state.last=res; renderAnswer(res); renderEvidence(res); refreshStats(); }).catch(function(e){ loading.textContent="查询失败："+e.message; loading.classList.add("refusal"); });
   }
-  function renderAnswer(res){ var bubble=el("div","bubble assistant"+(res.refused?" refusal":"")); if(res.refused){ bubble.appendChild(el("span","refusal-badge","⚠ 证据不足 · 安全拒答")); } var body=el("div",""); addCitations(body,res.answer,res.citations||[]); bubble.appendChild(body); var meta=el("div","meta"); meta.textContent="X-Request-ID "+(res.request_id||"")+" · 检索模式 "+res.mode+" · 耗时 "+(res.duration_ms||0).toFixed(1)+" ms · 命中数 "+(res.hits||[]).length; bubble.appendChild(meta); $("thread").appendChild(bubble); $("thread").scrollTop=$("thread").scrollHeight; }
-  function renderEvidence(res){ var box=$("evidence-list"); clear(box); var hits=res.hits||[]; $("evidence-hint").textContent="本次检索 Top-"+hits.length+" 原文片段 · 点击回答 [n] 自动高亮"; if(!hits.length){ box.appendChild(el("div","empty","无命中证据")); return; } var mx=0; hits.forEach(function(h){ mx=Math.max(mx,Number(h.score)||0); });
+  function renderAnswer(res){ var bubble=el("div","bubble assistant"+(res.refused?" refusal":"")); if(res.refused){ bubble.appendChild(el("span","refusal-badge","⚠ 证据不足 · 安全拒答")); } var body=el("div",""); addCitations(body,res); bubble.appendChild(body); var meta=el("div","meta"); meta.textContent="X-Request-ID "+(res.request_id||"")+" · 检索模式 "+res.mode+" · 耗时 "+(res.duration_ms||0).toFixed(1)+" ms · 命中数 "+(res.hits||[]).length; bubble.appendChild(meta); $("thread").appendChild(bubble); $("thread").scrollTop=$("thread").scrollHeight; }
+  function renderEvidence(res){ var box=$("evidence-list"); clear(box); var hits=res.hits||[]; $("evidence-hint").textContent="所选回答的 Top-"+hits.length+" 原文片段 · 点击回答 [n] 自动高亮"; if(!hits.length){ box.appendChild(el("div","empty","无命中证据")); return; } var mx=0; hits.forEach(function(h){ mx=Math.max(mx,Number(h.score)||0); });
     hits.forEach(function(h,i){ var c=el("div","evidence"); c.dataset.marker=String(i+1); c.dataset.chunkId=h.chunk_id; var hd=el("div","evhead"); hd.appendChild(el("span","evnum",String(i+1))); hd.appendChild(el("span","src",h.source||"")); hd.appendChild(el("span",""," · chunk "+(h.position)+" · rank "+h.rank)); c.appendChild(hd); c.appendChild(el("div","preview",h.preview||"")); var bar=el("div","bar"); var inn=el("i"); inn.style.width=(mx?Math.round((Number(h.score)||0)/mx*100):0)+"%"; bar.appendChild(inn); c.appendChild(bar); var sc=el("div","ev-scores","score "+(Number(h.score)||0).toFixed(4)+" · vector "+((h.vector_score==null)?"—":Number(h.vector_score).toFixed(3))+" · bm25 "+((h.bm25_score==null)?"—":Number(h.bm25_score).toFixed(3))); c.appendChild(sc); c.addEventListener("click",function(){c.classList.add("highlight"); setTimeout(function(){c.classList.remove("highlight");},2500);}); box.appendChild(c); }); }
 
   function kpi(v,l,s){ var d=el("div","kpi"); d.appendChild(el("div","v",v)); d.appendChild(el("div","l",l)); d.appendChild(el("div","s",s||"")); return d; }

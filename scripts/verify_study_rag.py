@@ -17,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "reports"
-SHOTS = ROOT / "docs" / "screenshots"
+OUTPUT = ROOT / "runtime_data" / "verification"
+SHOTS = OUTPUT / "screenshots"
 
 
 def _load(p: Path, default=None):
@@ -48,14 +49,15 @@ def _junit(path: Path) -> dict:
 
 def _run(cmd: list[str], timeout: int = 900):
     env = os.environ.copy(); env["PYTHONIOENCODING"] = "utf-8"
+    env["STUDYRAG_SCREENSHOT_DIR"] = str(SHOTS)
     t0 = time.perf_counter()
     cp = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     return {"returncode": cp.returncode, "seconds": round(time.perf_counter() - t0, 1), "tail": ((cp.stdout or "")[-1200:] + (cp.stderr or "")[-500:])}
 
 
 def gate1() -> tuple[bool, dict]:
-    r = _run([sys.executable, "-m", "pytest", "-q", "-m", "not live and not e2e", "--junitxml=reports/junit_offline.xml"])
-    st = _junit(REPORTS / "junit_offline.xml") if (REPORTS / "junit_offline.xml").exists() else {}
+    r = _run([sys.executable, "-m", "pytest", "-q", "-m", "not live and not e2e", f"--junitxml={OUTPUT / 'junit_offline.xml'}"])
+    st = _junit(OUTPUT / "junit_offline.xml") if (OUTPUT / "junit_offline.xml").exists() else {}
     pc = _run([sys.executable, "-m", "pip", "check"], timeout=120)
     baseline = st.get("total", 0) - st.get("new_j1", 0)
     ok = (r["returncode"] == 0 and st.get("failed", 1) == 0 and st.get("errors", 1) == 0 and st.get("skipped", 1) == 0
@@ -65,8 +67,8 @@ def gate1() -> tuple[bool, dict]:
 
 
 def gate2() -> tuple[bool, dict]:
-    r = _run([sys.executable, "-m", "pytest", "-q", "-m", "e2e", "--junitxml=reports/junit_e2e.xml"])
-    st = _junit(REPORTS / "junit_e2e.xml") if (REPORTS / "junit_e2e.xml").exists() else {}
+    r = _run([sys.executable, "-m", "pytest", "-q", "-m", "e2e", f"--junitxml={OUTPUT / 'junit_e2e.xml'}"])
+    st = _junit(OUTPUT / "junit_e2e.xml") if (OUTPUT / "junit_e2e.xml").exists() else {}
     names = ["01_qa_workspace.png", "02_refusal_and_idempotency.png", "03_eval_dashboard.png", "04_audit_history.png"]
     sh = {}
     for n in names:
@@ -141,8 +143,8 @@ def gate6() -> tuple[bool, dict]:
 
 def build_summary(gates: list[dict]) -> dict:
     ev = _load(REPORTS / "live_rag_eval_report.json") or {}
-    st_off = _junit(REPORTS / "junit_offline.xml") if (REPORTS / "junit_offline.xml").exists() else {}
-    st_e2e = _junit(REPORTS / "junit_e2e.xml") if (REPORTS / "junit_e2e.xml").exists() else {}
+    st_off = _junit(OUTPUT / "junit_offline.xml") if (OUTPUT / "junit_offline.xml").exists() else {}
+    st_e2e = _junit(OUTPUT / "junit_e2e.xml") if (OUTPUT / "junit_e2e.xml").exists() else {}
     total = st_off.get("total", 0) + st_e2e.get("total", 0)
     passed = st_off.get("passed", 0) + st_e2e.get("passed", 0)
     return {
@@ -157,40 +159,38 @@ def build_summary(gates: list[dict]) -> dict:
         "baseline_tests_passed": st_off.get("passed", 0) - (st_off.get("new_j1", 0) if st_off.get("failed", 0) == 0 else 0),
         "new_j1_tests": st_off.get("new_j1", 0), "e2e_tests": st_e2e.get("total", 0),
         "offline_tests": st_off, "e2e": st_e2e,
+        "live_evaluation": {"source": "reports/live_rag_eval_report.json", "recorded_at": ev.get("generated_at"), "rerun": False},
         "eval_mode": ev.get("eval_mode"), "valid_samples": ev.get("valid_samples"),
         "retrieval_ablation": ev.get("retrieval_ablation"), "generation_eval": ev.get("generation_eval"),
         "failure_analysis_count": len(ev.get("failure_analysis") or []),
-        "screenshots": ["docs/screenshots/01_qa_workspace.png", "docs/screenshots/02_refusal_and_idempotency.png", "docs/screenshots/03_eval_dashboard.png", "docs/screenshots/04_audit_history.png"],
+        "screenshots": [str(p.relative_to(ROOT)) for p in sorted(SHOTS.glob("*.png"))],
     }
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(); ap.add_argument("--skip-heavy", action="store_true", help="dev only"); args = ap.parse_args()
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time(); gates = []
     def add(gid, name, res):
         ok, d = res; status = "PASS" if ok else "FAIL"; gates.append({"id": gid, "name": name, "status": status, "details": d})
         print(f"[{status}] {gid} {name}" + ("" if ok else " :: " + json.dumps(d, ensure_ascii=False)[:500]))
     print("=" * 70); print("StudyRAG Studio · 7-gate deterministic verification"); print("=" * 70)
-    for gid, name, fn in [("G1", "350+ baseline + J1 persistence tests all green", gate1), ("G2", "Playwright UI E2E + 4 1440x900 screenshots", gate2), ("G3", "Real local Embedding + BM25 + Hybrid + DeepSeek Live report", gate3), ("G4", "Security scan (no hardcoded keys / .env ignored)", gate4), ("G5", "GitHub Actions workflow valid & consistent", gate5), ("G6", "Frontend XSS static self-check", gate6)]:
+    for gid, name, fn in [("G1", "350+ baseline + J1 persistence tests all green", gate1), ("G2", "Playwright UI E2E + 4 1440x900 screenshots", gate2), ("G3", "Validate archived BGE/DeepSeek report (no live rerun)", gate3), ("G4", "Security scan (no hardcoded keys / .env ignored)", gate4), ("G5", "GitHub Actions workflow valid & consistent", gate5), ("G6", "Frontend XSS static self-check", gate6)]:
         try: add(gid, name, fn())
         except Exception as exc: add(gid, name, (False, {"exception": repr(exc)}))
     try:
         summary = build_summary(gates); summary["verify_duration_seconds"] = round(time.time() - t0, 1)
-        (REPORTS / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-        (REPORTS / "verify_report.json").write_text(json.dumps({"generated_at": summary["generated_at"], "overall_status": summary["overall_status"], "gates": gates}, ensure_ascii=False, indent=2), encoding="utf-8")
-        gates.append({"id": "G7", "name": "汇总全部实跑数字写入 reports/run_summary.json", "status": "PASS"})
+        (OUTPUT / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+        (OUTPUT / "verify_report.json").write_text(json.dumps({"generated_at": summary["generated_at"], "overall_status": summary["overall_status"], "gates": gates}, ensure_ascii=False, indent=2), encoding="utf-8")
+        gates.append({"id": "G7", "name": "Write local verification summary", "status": "PASS"})
         summary["gate_results"] = [{"id": g["id"], "name": g["name"], "status": g["status"]} for g in gates]
         summary["overall_status"] = "PASS" if all(g["status"] == "PASS" for g in gates) else "FAIL"
-        (REPORTS / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-        try:
-            subprocess.run([sys.executable, str(ROOT / "scripts" / "build_readme.py")], cwd=str(ROOT), capture_output=True, timeout=60)
-        except Exception:
-            pass
+        (OUTPUT / "run_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as exc:
         gates.append({"id": "G7", "name": "汇总 run_summary", "status": "FAIL", "details": {"exception": repr(exc)}}); print("[FAIL] G7", exc)
     all_pass = all(g["status"] == "PASS" for g in gates)
     print("-" * 70); print(f"OVERALL: {'PASS' if all_pass else 'FAIL'}  gates_passed={sum(1 for g in gates if g['status']=='PASS')}/{len(gates)}  elapsed={time.time()-t0:.1f}s")
-    print("run_summary:", str(REPORTS / "run_summary.json"))
+    print("run_summary:", str(OUTPUT / "run_summary.json"))
     return 0 if all_pass else 1
 
 
