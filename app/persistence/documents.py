@@ -1,5 +1,5 @@
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -22,8 +22,14 @@ def save_document(
     connection: sqlite3.Connection,
     document: Document,
     chunks: Sequence[Chunk],
+    *,
+    before_commit: Callable[[sqlite3.Connection], None] | None = None,
 ) -> PersistedDocument:
-    """Persist one document and all of its chunks in a single transaction."""
+    """Persist a new document and chunks, including optional related writes.
+
+    before_commit runs only for new documents, inside the same transaction;
+    it must not commit or roll back the connection itself.
+    """
 
     chunk_records = _build_chunk_records(document, chunks)
     document_record = DocumentRecord(
@@ -91,6 +97,8 @@ def save_document(
                 for chunk in chunk_records
             ),
         )
+        if before_commit is not None:
+            before_commit(connection)
         connection.commit()
     except DocumentPersistenceError:
         connection.rollback()
@@ -100,6 +108,9 @@ def save_document(
         raise DocumentPersistenceError(
             f"failed to persist document: {document.document_id}"
         ) from exc
+    except Exception:
+        connection.rollback()
+        raise
 
     return PersistedDocument(
         document=document_record,
