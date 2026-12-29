@@ -580,3 +580,16 @@ def test_live_eval_malformed_judge_is_not_a_clean_hallucination_result():
         ev._parse_judge('{"answer_correct":"false","citation_grounded":true,"faithfulness":5,"hallucination":false}')
     result = ev._parse_judge('{"answer_correct":true,"citation_grounded":true,"faithfulness":5,"hallucination":false,"error_category":"none","reason":"ok"}')
     assert result["hallucination"] is False
+
+
+def test_default_storage_directory_respects_environment_and_explicit_override(tmp_path, monkeypatch):
+    from app.service import ProductionService
+
+    monkeypatch.setenv("STUDYRAG_STORAGE_DIR", str(tmp_path / "from_env"))
+    provider = HashingEmbedding()
+    llm = FakeLLM(default_response="OK [来源1]")
+    svc = ProductionService(embedding_provider=provider, llm_provider=llm)
+    assert svc.db_path == tmp_path / "from_env" / "studyrag.sqlite3"
+    assert svc.db_path.is_file()
+    explicit = ProductionService(tmp_path / "explicit", provider, llm)
+    assert explicit.db_path == tmp_path / "explicit" / "studyrag.sqlite3"

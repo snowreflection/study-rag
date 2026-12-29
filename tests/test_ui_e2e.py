@@ -34,25 +34,40 @@ def live_server(tmp_path_factory):
     port = _free_port()
     env = os.environ.copy()
     env["STUDYRAG_STORAGE_DIR"] = str(tmp / "storage")
-    env["STUDYRAG_EMBEDDING_BACKEND"] = "local"
-    env["STUDYRAG_MODEL_CACHE"] = os.getenv("STUDYRAG_MODEL_CACHE", "")
+    env["STUDYRAG_EMBEDDING_BACKEND"] = "hash"  # deterministic offline test, not the BGE benchmark
+    env["STUDYRAG_MODEL_CACHE"] = ""
     env["DEEPSEEK_API_KEY"] = ""  # force offline evidence-extraction LLM in UI tests
     env["PYTHONPATH"] = str(ROOT)
-    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"], cwd=str(ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    log_path = tmp / "server.log"
     base = f"http://127.0.0.1:{port}"
-    deadline = time.time() + 60
-    while time.time() < deadline:
+    with log_path.open("w", encoding="utf-8") as logs:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
+            cwd=str(ROOT), env=env, stdout=logs, stderr=subprocess.STDOUT,
+        )
         try:
-            if httpx.get(base + "/api/documents", timeout=2).status_code == 200:
-                break
-        except Exception:
-            time.sleep(0.3)
-    else:
-        proc.terminate(); raise RuntimeError("ui server not ready")
-    yield base
-    proc.terminate()
-    try: proc.wait(timeout=5)
-    except subprocess.TimeoutExpired: proc.kill()
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    raise RuntimeError("ui server exited: " + log_path.read_text(encoding="utf-8", errors="replace")[-3000:])
+                try:
+                    response = httpx.get(base + "/api/documents", timeout=2)
+                    if response.status_code == 200:
+                        assert response.json()["stats"]["embedding_backend"] == "hash_deterministic_512"
+                        break
+                except httpx.HTTPError:
+                    pass
+                time.sleep(0.3)
+            else:
+                raise RuntimeError("ui server not ready: " + log_path.read_text(encoding="utf-8", errors="replace")[-3000:])
+            yield base
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
 
 
 @pytest.fixture(scope="module")

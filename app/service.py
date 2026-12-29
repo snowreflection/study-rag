@@ -274,7 +274,11 @@ class ProductionService:
         embedding_provider: Any | None = None,
         llm_provider: Any | None = None,
     ) -> None:
-        self.storage_dir = Path(storage_dir) if storage_dir is not None else DEFAULT_STORAGE_DIR
+        if storage_dir is not None:
+            self.storage_dir = Path(storage_dir)
+        else:
+            configured_storage = os.getenv("STUDYRAG_STORAGE_DIR", "").strip()
+            self.storage_dir = ROOT / configured_storage if configured_storage else DEFAULT_STORAGE_DIR
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.storage_dir / "studyrag.sqlite3"
         self.faiss_path = self.storage_dir / "studyrag.faiss"
