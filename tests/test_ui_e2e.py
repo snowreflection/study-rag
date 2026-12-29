@@ -13,7 +13,7 @@ import pytest
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SHOTS = ROOT / "docs" / "screenshots"
+SHOTS = Path(os.environ.get("STUDYRAG_SCREENSHOT_DIR", ROOT / "runtime_data" / "verification" / "screenshots"))
 CORPUS_FILE = ROOT / "corpus" / "01_http_and_rest_contracts.md"
 
 
@@ -218,3 +218,61 @@ def test_ui_no_page_errors_across_tabs(live_server, page):
         page.click(nav); page.wait_for_timeout(200)
     assert errs == []
     assert page.evaluate("window.__studyrag_ready") is True
+
+@pytest.mark.e2e
+def test_historical_citation_restores_its_own_evidence(live_server, page):
+    _ensure_docs(live_server, page)
+    page.get_by_role("button", name="BM25", exact=True).click()
+
+    def ask_and_get_first_citation(question):
+        page.locator("#question-input").fill(question)
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/query/hybrid") and r.request.method == "POST"
+        ) as received:
+            page.locator("#ask-btn").click()
+        response = received.value
+        assert response.ok
+        result = response.json()
+        assert not result["refused"]
+        citation = result["citations"][0]
+        bubble = page.locator(".bubble.assistant").filter(has_text=result["request_id"])
+        cite = bubble.locator(f'.cite[data-marker="{citation["markers"][0]}"]').first
+        expect(cite).to_be_visible()
+        return cite, citation["chunk_ids"][0]
+
+    first, http_chunk = ask_and_get_first_citation("HTTP 409 Conflict 表示什么？")
+    second, sql_chunk = ask_and_get_first_citation("SQLite WAL checkpoint 是什么？")
+    assert http_chunk != sql_chunk
+    for control, chunk in [(first, http_chunk), (second, sql_chunk)]:
+        control.click()
+        expect(page.locator("#evidence-list .highlight")).to_have_attribute("data-chunk-id", chunk)
+
+
+@pytest.mark.e2e
+def test_offline_demo_default_refuses_unsupported_questions(live_server, page):
+    _ensure_docs(live_server, page)
+    expect(page.locator("#minscore")).to_have_value("0")
+    # Confirm the default still answers relevant preset prompts. In particular
+    # the idempotency source isn't always rank 1 with the offline hash encoder.
+    for question, expected in (
+        ("HTTP 409 Conflict 表示什么？", "状态冲突"),
+        ("同一个写请求被重复发送也不会多产生数据，这种性质叫什么？", "幂等"),
+        ("SQLite 的 WAL 模式让读写怎样互不阻塞？", "WAL"),
+    ):
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/query/hybrid") and r.request.method == "POST"
+        ) as received:
+            page.get_by_role("button", name=question, exact=True).click()
+        result = received.value.json()
+        assert not result["refused"] and expected in result["answer"]
+        assert result["citations"]
+    for question in ("今天上海的天气怎么样？", "猎户座星云距离地球几光年？"):
+        page.locator("#question-input").fill(question)
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/query/hybrid") and r.request.method == "POST"
+        ) as received:
+            page.locator("#ask-btn").click()
+        result = received.value.json()
+        assert result["refused"] is True, (question, result["answer"])
+        assert not result["citations"]
+        expect(page.locator(".assistant").filter(has_text=result["request_id"])).to_contain_text("证据不足")

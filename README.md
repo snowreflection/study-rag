@@ -85,7 +85,7 @@ Copy-Item .env.example .env   # 可选填 DEEPSEEK_API_KEY；不填则自动降�
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ~~~
 
-启动后的默认离线演示使用哈希向量（无模型目录时）与证据抽取器（无 API Key 时），能验证完整工作流，但不可与上方 BGE + DeepSeek 评测等同。要实际启用 BGE，请在 `.env` 中设置：
+启动后的默认离线演示使用哈希向量（无模型目录时）与证据抽取器（无 API Key 时），能验证完整工作流，但不可与上方 BGE + DeepSeek 评测等同。离线抽取只返回与问题有明确字面重合的原句；没有足够重合时拒答。它不是语义判定器：改写可能被拒答，重合也不保证句子答到了问题。每条回答的引用只对应它当时检索到的证据。要实际启用 BGE，请在 `.env` 中设置：
 
 ~~~dotenv
 STUDYRAG_EMBEDDING_BACKEND=local
@@ -102,6 +102,8 @@ STUDYRAG_LLM_TIMEOUT=60
 .\.venv\Scripts\python.exe -m playwright install chromium
 .\.venv\Scripts\python.exe -m pytest -q -m e2e
 ~~~
+
+也可运行 `python scripts/verify_study_rag.py` 汇总本地离线验收；新结果保存在 `runtime_data/verification/`，不覆盖 README 或已发布的报告、截图。它核对历史在线评测文件，不重新调用模型 API。
 
 ## 接口与目录说明
 
